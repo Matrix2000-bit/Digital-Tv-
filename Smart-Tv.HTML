@@ -230,6 +230,7 @@
 
     let datosServidor = { config: {}, playlist: [] }, indiceActual = 0, claveRenderActual = "";
     let clipActualObj = null, filtroLocalUsuario = "", iniciado = false, timerAuto = null, hayVideoActivo = false;
+    let modoAutoEnCurso = false, ultimoVideoMasterId = null, colaLocalTV = [], repetirColaTV = false;
 
     function extraerIdDrive(url) {
       if (!url) return null;
@@ -247,7 +248,7 @@
     function urlVideoDrivePreview(url) {
       const fileId = extraerIdDrive(url);
       const drvHost = ["drive", "google", "com"].join(".");
-      return fileId ? (["https:/", drvHost, "file/d", fileId + '/preview'].join("/")) : url;
+      return fileId ? (["https:/", drvHost, "file/d", fileId + '/preview?autoplay=1'].join("/")) : url;
     }
 
     function asignarImagenSegura(imgEl, urlCruda, efecto) {
@@ -265,8 +266,8 @@
       imgEl.style.display = "block";
       imgEl.className = efecto || "";
     }
-
-    function hablarBienvenidaGoogle() {
+    
+        function hablarBienvenidaGoogle() {
       try {
         if (!("speechSynthesis" in window)) return;
         window.speechSynthesis.cancel();
@@ -303,12 +304,65 @@
           datosServidor = { exito: true, config: d2.config || (d1 ? d1.config : {}), playlist: [...(d2.playlist || []), ...extras1] };
         } else if (d1 && d1.exito) { datosServidor = d1; }
         const cfg = datosServidor.config || {}, lista = datosServidor.playlist || [];
+        sincronizarColaDesdeConfig(cfg);
         evaluarEmisionEnVivo(cfg, lista);
         aplicarConfiguracionEnVivo(cfg);
       } catch (e) {}
     }
 
-    function aplicarConfiguracionEnVivo(cfg) {
+    function sincronizarColaDesdeConfig(cfg) {
+      if (cfg.repetirCola247 !== undefined) repetirColaTV = String(cfg.repetirCola247) === "true";
+      if (cfg.colaIds !== undefined) {
+        let remotos = [];
+        try { remotos = JSON.parse(cfg.colaIds) || []; } catch (e) { remotos = String(cfg.colaIds).split(",").filter(Boolean); }
+        const firmaRemota = remotos.join(",");
+        if (firmaRemota !== window._ultimaFirmaColaRemota) {
+          window._ultimaFirmaColaRemota = firmaRemota;
+          colaLocalTV = [...remotos];
+        }
+      }
+    }
+    
+        function mostrarPortadaSiguienteVideo(clipSiguiente) {
+      let card = document.getElementById("portadaSiguienteTV");
+      if (!card) {
+        const st = document.createElement("style");
+        st.innerHTML = `@keyframes pulsoPlayComercial{0%,100%{transform:scale(1);box-shadow:0 0 0 0 rgba(56,189,248,0.65)}50%{transform:scale(1.06);box-shadow:0 0 0 14px rgba(56,189,248,0)}}`;
+        document.head.appendChild(st);
+        card = document.createElement("div");
+        card.id = "portadaSiguienteTV";
+        card.style.cssText = "position:fixed;inset:0;z-index:80;background:radial-gradient(circle at center,rgba(15,23,42,0.55) 0%,rgba(2,6,23,0.88) 100%);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);display:flex;align-items:center;justify-content:center;padding:24px;";
+        document.body.appendChild(card);
+      }
+      const thumb = clipSiguiente.thumb ? urlFotoDriveHD(clipSiguiente.thumb) : urlFotoDriveHD(clipSiguiente.url);
+      const limpio = (clipSiguiente.titulo || "Programación Continua").replace(/\.(mp4|mov|avi|mkv|jpg|png)$/i, "").trim();
+      card.innerHTML = `
+        <div style="max-width:440px;width:100%;background:rgba(15,23,42,0.48);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(56,189,248,0.45);border-radius:24px;padding:28px 24px;text-align:center;box-shadow:0 25px 60px rgba(0,0,0,0.75);">
+          <div style="display:inline-block;background:rgba(56,189,248,0.16);border:1px solid rgba(56,189,248,0.4);color:#7dd3fc;font-size:11px;font-weight:800;letter-spacing:2px;text-transform:uppercase;padding:4px 14px;border-radius:99px;margin-bottom:14px;">A CONTINUACIÓN EN SEÑAL</div>
+          <div style="position:relative;border-radius:16px;overflow:hidden;margin-bottom:16px;border:1px solid rgba(255,255,255,0.15);background:rgba(2,6,23,0.6);">
+            <img src="${thumb}" onerror="this.style.display='none'" style="width:100%;max-height:200px;object-fit:cover;display:block;opacity:0.9;">
+          </div>
+          <div style="font-size:19px;font-weight:700;color:rgba(255,255,255,0.95);letter-spacing:0.3px;line-height:1.35;margin-bottom:22px;text-shadow:0 2px 8px rgba(0,0,0,0.8);">${limpio}</div>
+          <button onclick="arrancarSiguienteDesdePortada()" style="display:inline-flex;align-items:center;justify-content:center;gap:12px;padding:14px 28px;border:1px solid rgba(255,255,255,0.35);border-radius:999px;background:linear-gradient(135deg,rgba(37,99,235,0.88),rgba(6,182,212,0.88));color:#fff;font-size:15px;font-weight:800;letter-spacing:1.2px;cursor:pointer;text-transform:uppercase;animation:pulsoPlayComercial 2.2s infinite;">
+            <span style="width:32px;height:32px;border-radius:50%;background:#fff;color:#0284c7;display:inline-flex;align-items:center;justify-content:center;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,0.3);"><i class="fas fa-play" style="margin-left:2px;"></i></span>
+            <span>Continuar Video</span>
+          </button>
+        </div>
+      `;
+      card.style.display = "flex";
+    }
+
+    function ocultarPortadaSiguienteVideo() {
+      const card = document.getElementById("portadaSiguienteTV");
+      if (card) card.style.display = "none";
+    }
+
+    function arrancarSiguienteDesdePortada() {
+      ocultarPortadaSiguienteVideo();
+      siguienteVideo();
+    }
+    
+        function aplicarConfiguracionEnVivo(cfg) {
       const layerA = document.getElementById("layerA");
       layerA.style.display = "flex";
       layerA.style.opacity = hayVideoActivo ? "1" : (String(cfg.corteNegro) === "true" && !hayVideoActivo ? "0" : "1");
@@ -345,43 +399,174 @@
     }
     
         function evaluarEmisionEnVivo(cfg, lista) {
-      if (!lista || !lista.length) { limpiarPantallaAStandby(); return; }
+      if (!lista || !lista.length) {
+        modoAutoEnCurso = false; ultimoVideoMasterId = null;
+        limpiarPantallaAStandby(); return;
+      }
+      const modoRaw = String(cfg.modoOperacion || "").toLowerCase().trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+      const estadoRaw = String(cfg.estadoReproduccion || "").toLowerCase().trim();
+      const esStop = estadoRaw === "stop" || estadoRaw === "detenido" || estadoRaw === "pausa";
+      const esManual = modoRaw === "manual";
+      const esAutomatico = (modoRaw === "automatico" || modoRaw === "auto" || colaLocalTV.length > 0 || (!esManual && modoRaw === ""));
+
+      if (esAutomatico && !esStop) {
+        const masterCambioVideo = (cfg.videoActualId && cfg.videoActualId !== ultimoVideoMasterId);
+        if (!modoAutoEnCurso || masterCambioVideo) {
+          modoAutoEnCurso = true;
+          ultimoVideoMasterId = cfg.videoActualId || null;
+          let idx = lista.findIndex(c => c.id === cfg.videoActualId);
+          if (idx === -1 && colaLocalTV.length > 0) idx = lista.findIndex(c => c.id === colaLocalTV[0]);
+          if (idx === -1) idx = lista.findIndex(c => c.alAire);
+          if (idx === -1) idx = 0;
+          reproducirClipEnTV(idx, lista);
+        } else if (indiceActual >= lista.length) {
+          indiceActual = 0;
+          reproducirClipEnTV(0, lista);
+        }
+        return;
+      }
+
+      modoAutoEnCurso = false; ultimoVideoMasterId = null;
+      if (esStop) { limpiarPantallaAStandby(); return; }
+
       const activos = lista.filter(c => c.alAire);
       if (activos.length >= 2) {
-        hayVideoActivo = true; const clave2x = "SPLIT_" + activos[0].id + "_" + activos[1].id;
-        if (claveRenderActual !== clave2x) { claveRenderActual = clave2x; clipActualObj = activos[0]; mostrarTituloTransparente(activos[0].titulo + " | " + activos[1].titulo); renderizarEnCapaDirecta(`<div class="split-2x"><div class="split-slot">${crearNodoMedia(activos[0])}</div><div class="split-slot">${crearNodoMedia(activos[1])}</div></div>`); }
+        hayVideoActivo = true;
+        const clave2x = "SPLIT_" + activos[0].id + "_" + activos[1].id;
+        if (claveRenderActual !== clave2x) {
+          claveRenderActual = clave2x; clipActualObj = activos[0];
+          mostrarTituloTransparente(activos[0].titulo + " | " + activos[1].titulo);
+          renderizarEnCapaDirecta(`<div class="split-2x"><div class="split-slot">${crearNodoMedia(activos[0])}</div><div class="split-slot">${crearNodoMedia(activos[1])}</div></div>`);
+        }
         return;
       }
       if (activos.length === 1) {
         hayVideoActivo = true;
-        if (claveRenderActual !== activos[0].id) { claveRenderActual = activos[0].id; clipActualObj = activos[0]; mostrarTituloTransparente(activos[0].titulo); renderizarEnCapaDirecta(crearNodoMedia(activos[0])); }
+        if (claveRenderActual !== activos[0].id) {
+          claveRenderActual = activos[0].id; clipActualObj = activos[0];
+          mostrarTituloTransparente(activos[0].titulo);
+          renderizarEnCapaDirecta(crearNodoMedia(activos[0]));
+        }
         return;
       }
-      if (String(cfg.modoOperacion) === "automatico" && String(cfg.estadoReproduccion) !== "stop") {
-        let idx = lista.findIndex(c => c.id === cfg.videoActualId); if (idx === -1) idx = 0; reproducirClipEnTV(idx, lista);
-      } else { limpiarPantallaAStandby(); }
+      limpiarPantallaAStandby();
     }
-    function limpiarPantallaAStandby() { hayVideoActivo = false; if (claveRenderActual !== "STANDBY") { claveRenderActual = "STANDBY"; clipActualObj = null; clearTimeout(timerAuto); mostrarTituloTransparente(""); document.getElementById("layerA").innerHTML = ""; } }
+    
+        function obtenerSegundosClip(clip) {
+      if (!clip || clip.duracion === undefined || clip.duracion === null || clip.duracion === "") return 30;
+      const val = String(clip.duracion).trim();
+      if (val.includes(":")) {
+        const partes = val.split(":").map(Number);
+        if (partes.length === 2 && !isNaN(partes[0]) && !isNaN(partes[1])) return (partes[0] * 60) + partes[1];
+        if (partes.length === 3 && !isNaN(partes[0]) && !isNaN(partes[1]) && !isNaN(partes[2])) return (partes[0] * 3600) + (partes[1] * 60) + partes[2];
+      }
+      const num = parseFloat(val);
+      return (!isNaN(num) && num > 0) ? num : 30;
+    }
+
+    function limpiarPantallaAStandby() {
+      hayVideoActivo = false;
+      ocultarPortadaSiguienteVideo();
+      if (claveRenderActual !== "STANDBY") {
+        claveRenderActual = "STANDBY"; clipActualObj = null;
+        clearTimeout(timerAuto); mostrarTituloTransparente("");
+        document.getElementById("layerA").innerHTML = "";
+      }
+    }
+
     function reproducirClipEnTV(idx, lista = datosServidor.playlist) {
       if (!lista || !lista.length) return;
-      if (idx >= lista.length) { if (String(datosServidor.config.bucleInfinito) !== "false") idx = 0; else { limpiarPantallaAStandby(); return; } }
-      hayVideoActivo = true; const clip = lista[idx]; if (claveRenderActual === clip.id) return;
-      claveRenderActual = clip.id; indiceActual = idx; clipActualObj = clip; clearTimeout(timerAuto); mostrarTituloTransparente(clip.titulo); renderizarEnCapaDirecta(crearNodoMedia(clip));
-      timerAuto = setTimeout(() => siguienteVideo(), ((clip.duracion || 30) / (clip.velocidad || 1)) * 1000);
+      if (idx >= lista.length) {
+        if (String(datosServidor.config.bucleInfinito) !== "false") { idx = 0; }
+        else { modoAutoEnCurso = false; limpiarPantallaAStandby(); return; }
+      }
+      hayVideoActivo = true;
+      const clip = lista[idx];
+      if (claveRenderActual === clip.id && lista.length > 1) return;
+
+      claveRenderActual = clip.id; indiceActual = idx; clipActualObj = clip;
+      clearTimeout(timerAuto);
+      ocultarPortadaSiguienteVideo();
+      mostrarTituloTransparente(clip.titulo);
+
+      const duracionSeg = obtenerSegundosClip(clip);
+      const velocidad = Number(clip.velocidad) > 0 ? Number(clip.velocidad) : 1;
+      const tiempoMs = (duracionSeg / velocidad) * 1000;
+
+      renderizarEnCapaDirecta(crearNodoMedia(clip));
+
+      const esFoto = clip.tipo === "imagen" || /\.(jpg|jpeg|png|webp|gif)$/i.test(clip.titulo || "");
+      const fileId = extraerIdDrive(clip.url);
+      const esDrive = Boolean(fileId) || clip.tipo === "video_drive";
+
+      if (esDrive) {
+        const sigIdx = (idx + 1 < lista.length) ? idx + 1 : 0;
+        const clipSig = lista[sigIdx] || clip;
+        timerAuto = setTimeout(() => {
+          mostrarPortadaSiguienteVideo(clipSig);
+        }, tiempoMs);
+      } else if (esFoto || clip.tipo === "youtube") {
+        timerAuto = setTimeout(() => siguienteVideo(), tiempoMs);
+      }
     }
-    function crearNodoMedia(clip) {
+    
+        function crearNodoMedia(clip) {
       const fl = `${clip.filtro || ""} ${datosServidor.config.filtroGlobal || ""} ${filtroLocalUsuario}`.trim();
       const esFoto = clip.tipo === "imagen" || /\.(jpg|jpeg|png|webp|gif)$/i.test(clip.titulo || "");
       if (esFoto) return `<img src="${urlFotoDriveHD(clip.url)}" referrerpolicy="no-referrer" class="media-full ${fl}">`;
-      if (clip.tipo === "youtube") { const ytId = clip.url.includes("v=") ? clip.url.split("v=")[1].split("&")[0] : clip.url.split("/").pop(); const ytHost = ["www", "youtube", "com"].join("."); const ytSrc = ["https:/", ytHost, "embed", ytId].join("/") + "?autoplay=1&controls=0&rel=0"; return `<iframe src="${ytSrc}" class="drive-clean ${fl}" allow="autoplay; fullscreen" allowfullscreen></iframe>`; }
+      if (clip.tipo === "youtube") {
+        const ytId = clip.url.includes("v=") ? clip.url.split("v=")[1].split("&")[0] : clip.url.split("/").pop();
+        const ytHost = ["www", "youtube", "com"].join(".");
+        const ytSrc = ["https:/", ytHost, "embed", ytId].join("/") + "?autoplay=1&controls=0&rel=0&playsinline=1";
+        return `<iframe src="${ytSrc}" class="drive-clean ${fl}" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`;
+      }
       const fileId = extraerIdDrive(clip.url);
-      if (fileId || clip.tipo === "video_drive") return `<iframe src="${urlVideoDrivePreview(clip.url)}" class="drive-clean ${fl}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
-      return `<video src="${clip.url}" class="media-full ${fl}" autoplay playsinline onended="siguienteVideo()" onerror="siguienteVideo()"></video>`;
+      if (fileId || clip.tipo === "video_drive") {
+        return `<iframe src="${urlVideoDrivePreview(clip.url)}" class="drive-clean ${fl}" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>`;
+      }
+      return `<video src="${clip.url}" class="media-full ${fl}" autoplay playsinline onloadeddata="this.play().catch(()=>{})" onended="siguienteVideo()" onerror="siguienteVideo()"></video>`;
     }
-    function renderizarEnCapaDirecta(html) { const layerA = document.getElementById("layerA"); layerA.style.display = "flex"; layerA.style.opacity = "1"; layerA.innerHTML = html; }
-    function mostrarTituloTransparente(txt) { const el = document.getElementById("floatingClipTitle"); if (!txt) { el.style.display = "none"; return; } el.innerText = "▶ " + txt; el.style.display = "block"; }
-    function siguienteVideo() { claveRenderActual = ""; reproducirClipEnTV(indiceActual + 1); }
-    function toggleMenu() { document.getElementById("glassMenu").classList.toggle("open"); }
+
+    function renderizarEnCapaDirecta(html) {
+      const layerA = document.getElementById("layerA");
+      layerA.style.display = "flex"; layerA.style.opacity = "1"; layerA.innerHTML = html;
+      const vid = layerA.querySelector("video");
+      if (vid) {
+        const rng = document.querySelector("#glassMenu input[type='range']");
+        if (rng) vid.volume = rng.value;
+        vid.play().catch(() => {
+          vid.muted = true;
+          vid.play().then(() => { setTimeout(() => { vid.muted = false; }, 300); }).catch(() => {});
+        });
+      }
+    }
+
+    function siguienteVideo() {
+      clearTimeout(timerAuto);
+      claveRenderActual = "";
+      const lista = datosServidor.playlist || [];
+      if (colaLocalTV.length > 0 && lista.length > 0) {
+        const clipTerminado = lista[indiceActual];
+        if (clipTerminado && colaLocalTV.includes(clipTerminado.id) && !repetirColaTV) {
+          colaLocalTV = colaLocalTV.filter(id => id !== clipTerminado.id);
+        }
+        const validos = colaLocalTV.filter(id => lista.some(c => c.id === id));
+        if (validos.length > 0) {
+          let sigId = validos[0];
+          if (repetirColaTV && clipTerminado) {
+            const pos = validos.indexOf(clipTerminado.id);
+            sigId = (pos !== -1 && pos + 1 < validos.length) ? validos[pos + 1] : validos[0];
+          }
+          const sigIdx = lista.findIndex(c => c.id === sigId);
+          if (sigIdx !== -1) { reproducirClipEnTV(sigIdx, lista); return; }
+        } else {
+          modoAutoEnCurso = false; limpiarPantallaAStandby(); return;
+        }
+      }
+      reproducirClipEnTV(indiceActual + 1, lista);
+    }
+    
+        function toggleMenu() { document.getElementById("glassMenu").classList.toggle("open"); }
     function controlPlayPausa() { const v = document.querySelector("#layerA video"), z = document.getElementById("zenoPlayer"); if (v) v.paused ? v.play() : v.pause(); else if (z.src) z.paused ? z.play() : z.pause(); mostrarAviso("⏯️ Estado actualizado"); }
     function ajustarVolumen(val) { const v = document.querySelector("#layerA video"); if (v) v.volume = val; document.getElementById("zenoPlayer").volume = val; }
     function aplicarColorLocal(clase) { filtroLocalUsuario = clase; const m = document.querySelector("#layerA video, #layerA img, #layerA iframe"); if (m) m.className = (m.tagName === "IFRAME" ? "drive-clean " : "media-full ") + clase; }
@@ -389,12 +574,8 @@
     function mostrarAviso(msj) { const t = document.getElementById("toastAviso"); t.innerText = msj; t.style.display = "block"; setTimeout(() => t.style.display = "none", 2800); }
     function descargarVideoActual() { if (!clipActualObj || clipActualObj.tipo === "youtube") return mostrarAviso("⚠️ Disponible para archivos subidos"); const a = document.createElement("a"); a.href = urlVideoDrivePreview(clipActualObj.url).replace("/preview", "/view"); a.target = "_blank"; document.body.appendChild(a); a.click(); document.body.removeChild(a); mostrarAviso("⬇️ Abriendo descarga..."); }
     function copiarEnlaceVideo() { if (!clipActualObj) return; const u = clipActualObj.tipo === "youtube" ? (["https:/", ["www","youtube","com"].join("."), "watch?v=" + clipActualObj.url].join("/")) : urlVideoDrivePreview(clipActualObj.url); navigator.clipboard.writeText(u).then(() => mostrarAviso("🔗 ¡Enlace copiado!")); }
-    
-    
-    
-    
-    
-        (function activarMemoriaTotalPantallaTV() {
+
+    (function activarMemoriaTotalPantallaTV() {
       const KEY_TV = "PANTALLA_TV_MEMORIA_V2";
       window.addEventListener("load", () => {
         try {
@@ -406,40 +587,16 @@
             if (rng) rng.value = mem.volumen;
             ajustarVolumen(mem.volumen);
           }
-          if (mem.datos && mem.datos.config) {
-            datosServidor = mem.datos;
-            aplicarConfiguracionEnVivo(datosServidor.config);
-          }
+          if (mem.datos && mem.datos.config) { datosServidor = mem.datos; aplicarConfiguracionEnVivo(datosServidor.config); }
         } catch (e) {}
       });
       setInterval(() => {
         try {
           const rng = document.querySelector("#glassMenu input[type='range']");
-          localStorage.setItem(KEY_TV, JSON.stringify({
-            filtro: filtroLocalUsuario,
-            volumen: rng ? rng.value : 1,
-            datos: datosServidor
-          }));
+          localStorage.setItem(KEY_TV, JSON.stringify({ filtro: filtroLocalUsuario, volumen: rng ? rng.value : 1, datos: datosServidor }));
         } catch (e) {}
       }, 3000);
     })();
-    
-    
-    
-    
-        function mostrarTituloTransparente(txt) {
-      const el = document.getElementById("floatingClipTitle");
-      if (!el || !txt) { if (el) el.style.display = "none"; return; }
-      let limpio = txt.replace(/\.(mp4|mov|avi|mkv|jpg|jpeg|png|webp)$/i, "").trim();
-      if (/^\d+$/.test(limpio) || limpio.startsWith("VID_") || limpio.startsWith("1000") || limpio.startsWith("IMG_")) {
-        limpio = (datosServidor.config && datosServidor.config.titular) ? datosServidor.config.titular : "SEÑAL EN VIVO";
-      }
-      el.innerText = "▶ " + limpio;
-      el.style.display = "block";
-    }
-
-
-
 
     function mostrarTituloTransparente(txt) {
       const el = document.getElementById("floatingClipTitle");
@@ -447,9 +604,9 @@
       const activo = cfg.mostrarTituloSuperior !== undefined ? String(cfg.mostrarTituloSuperior) === "true" : true;
       if (!el || !activo || !hayVideoActivo) { if (el) el.style.display = "none"; return; }
       const textoCat = (cfg.textoTituloSuperior && cfg.textoTituloSuperior.trim() !== "") ? cfg.textoTituloSuperior.trim() : "SEÑAL EN VIVO";
-      el.innerText = "▶ " + textoCat;
-      el.style.display = "block";
+      el.innerText = "▶ " + textoCat; el.style.display = "block";
     }
+
     const _aplicarCfgSupV2 = aplicarConfiguracionEnVivo;
     aplicarConfiguracionEnVivo = function(cfg) {
       _aplicarCfgSupV2(cfg);
@@ -457,36 +614,48 @@
       const activo = cfg.mostrarTituloSuperior !== undefined ? String(cfg.mostrarTituloSuperior) === "true" : true;
       if (!el || !activo || !hayVideoActivo) { if (el) el.style.display = "none"; return; }
       const textoCat = (cfg.textoTituloSuperior && cfg.textoTituloSuperior.trim() !== "") ? cfg.textoTituloSuperior.trim() : "SEÑAL EN VIVO";
-      el.innerText = "▶ " + textoCat;
-      el.style.display = "block";
+      el.innerText = "▶ " + textoCat; el.style.display = "block";
     };
-
-
 
     (function mantenerPantallaActivaTV() {
       let wakeLockObj = null;
       async function activarBloqueoSuspension() {
-        try {
-          if ("wakeLock" in navigator) {
-            wakeLockObj = await navigator.wakeLock.request("screen");
-          }
-        } catch (e) {}
+        try { if ("wakeLock" in navigator) wakeLockObj = await navigator.wakeLock.request("screen"); } catch (e) {}
       }
       document.addEventListener("click", activarBloqueoSuspension);
       document.addEventListener("touchstart", activarBloqueoSuspension);
-      document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible") activarBloqueoSuspension();
-      });
-      setInterval(() => {
-        if (document.visibilityState === "visible" && (!wakeLockObj || wakeLockObj.released)) {
-          activarBloqueoSuspension();
-        }
-      }, 25000);
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") activarBloqueoSuspension(); });
+      setInterval(() => { if (document.visibilityState === "visible" && (!wakeLockObj || wakeLockObj.released)) activarBloqueoSuspension(); }, 25000);
     })();
     
 
+
+
+      (function blindarPantallaSiempreActiva247() {
+      let wakeLockRef = null;
+      async function pedirWakeLock() {
+        try {
+          if ("wakeLock" in navigator && document.visibilityState === "visible") {
+            wakeLockRef = await navigator.wakeLock.request("screen");
+          }
+        } catch (e) {}
+      }
+      ["click", "touchstart", "keydown", "mousemove"].forEach(ev => {
+        document.addEventListener(ev, pedirWakeLock, { passive: true });
+      });
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") pedirWakeLock();
+      });
+      setInterval(() => {
+        if (!wakeLockRef || wakeLockRef.released) pedirWakeLock();
+        window.dispatchEvent(new Event("mousemove"));
+      }, 20000);
+      pedirWakeLock();
+    })();
     
 
-  </script>
+
+</script>
 </body>
 </html>
+

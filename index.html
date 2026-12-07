@@ -353,6 +353,7 @@
   </div>
   <audio id="zenoAudioLocal" crossorigin="anonymous"></audio>
   <script>
+
     const GS_HOST = ["script", "google", "com"].join(".");
     const URL_APPS_SCRIPT_1 = ["https:/", GS_HOST, "macros/s/AKfycbw6HzPO9mZzH-SSNh0SoEuj0B8_cOq4d20NGDZEHSEx_iO4_q09iXVaG71aYk5rTR2Z/exec"].join("/");
     const URL_APPS_SCRIPT_2 = ["https:/", GS_HOST, "macros/s/AKfycbzcRE5zogKLj8DYNQtbmChBP0a9fJHZr5WEJM_kqLrt5Vr7r6hMImMUFN-QtiBeF2efJQ/exec"].join("/");
@@ -362,6 +363,7 @@
     let facingModeCam = "user", candadoBloqueado = false, timerAutoAvance = null;
     let inicioClipMs = Date.now(), uiInicializadaDesdeServidor = false;
     let ultimoRenderPrevioKey = "", ultimoRenderAireKey = "";
+    let colaIds = [], repetirCola247 = false;
 
     function verificarPin() {
       const inp = document.getElementById("pinInput");
@@ -387,8 +389,8 @@
       clearTimeout(t._tm);
       t._tm = setTimeout(() => { t.style.display = "none"; }, 3500);
     }
-    
-       function fusionarEstados(d2, d1) {
+
+    function fusionarEstados(d2, d1) {
       if (!d1 || !d1.playlist) return d2;
       const ids2 = new Set((d2.playlist || []).map(x => x.id));
       const extras1 = (d1.playlist || []).filter(x => !ids2.has(x.id));
@@ -420,6 +422,7 @@
     }
 
     function iniciarEstudio() {
+      crearBarraControlCola();
       restaurarMemoriaLocal();
       recargarEstado(true);
       setInterval(() => { document.getElementById("relojVivo").innerText = new Date().toLocaleTimeString("es-VE"); }, 1000);
@@ -444,8 +447,16 @@
         }
       } catch (e) { document.getElementById("statusConexion").innerText = "❌ Sin conexión"; }
     }
-    
-       function aplicarConfigDesdeServidor(cfg) {
+
+    function aplicarConfigDesdeServidor(cfg) {
+      if (cfg.colaIds !== undefined) {
+        try { colaIds = JSON.parse(cfg.colaIds) || []; } catch (e) { colaIds = String(cfg.colaIds).split(",").filter(Boolean); }
+      }
+      if (cfg.repetirCola247 !== undefined) {
+        repetirCola247 = String(cfg.repetirCola247) === "true";
+        const chkRep = document.getElementById("chkRepetirCola247");
+        if (chkRep) chkRep.checked = repetirCola247;
+      }
       if (uiInicializadaDesdeServidor || !cfg || !Object.keys(cfg).length) return;
       uiInicializadaDesdeServidor = true;
       if (cfg.programa) document.getElementById("inpPrograma").value = cfg.programa;
@@ -503,17 +514,20 @@
       }
       return `<video src="${c.url}" class="${fl}" style="width:100%; height:100%;" controls autoplay ${esPrevio ? "muted" : ""} playsinline></video>`;
     }
-    
-       function forzarPlaySeguro(contenedor) {
+
+    function forzarPlaySeguro(contenedor) {
       contenedor.querySelectorAll("video").forEach(v => { v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); });
     }
     function renderizarMonitorPrevio(forzar = false) {
-      if (camStream) return;
+     
+     
+           if (camStream) return;
       const key = clipEnPrevio ? `${clipEnPrevio.id}_${clipEnPrevio.filtro}_${estadoGlobal.config.filtroGlobal || ""}` : `LOGO_${estadoGlobal.config.logoUrl || ""}`;
       if (!forzar && key === ultimoRenderPrevioKey) return;
       ultimoRenderPrevioKey = key; const cont = document.getElementById("previewMediaContainer");
       cont.innerHTML = generarHTMLReproductor(clipEnPrevio, true); forzarPlaySeguro(cont);
     }
+
     function renderizarMonitorAire(forzar = false) {
       const cont = document.getElementById("programMediaContainer"), activos = (estadoGlobal.playlist || []).filter(c => c.alAire);
       const key = activos.length ? activos.map(c => `${c.id}_${c.filtro}_${c.velocidad}`).join("|") + `_${estadoGlobal.config.filtroGlobal || ""}` : `LOGO_${estadoGlobal.config.logoUrl || ""}`;
@@ -524,6 +538,7 @@
       else cont.innerHTML = generarHTMLReproductor(null, false);
       cont.querySelectorAll("video").forEach((v, idx) => { if (activos[idx]) v.playbackRate = activos[idx].velocidad || 1.0; }); forzarPlaySeguro(cont);
     }
+
     function procesarSubidaMedia(input) {
       const file = input.files[0]; if (!file) return;
       if (file.size > 50 * 1024 * 1024) { mostrarToast("⚠️ Máximo 50 MB permitidos", "err"); input.value = ""; return; }
@@ -532,13 +547,62 @@
         v.onloadedmetadata = () => { window.URL.revokeObjectURL(v.src); const dur = Math.round(v.duration) || 30; if (document.getElementById("modoDuracion").value === "cortos" && dur > 300) { mostrarToast("⚠️ Modo Cortos: máximo 5 minutos (300s)", "err"); return; } ejecutarSubidaDrive(file, "video", dur); }; v.src = URL.createObjectURL(file);
       } else { ejecutarSubidaDrive(file, "imagen", 15); }
     }
+
     function subirLogoCanal(input, cat) { if (input.files[0]) ejecutarSubidaDrive(input.files[0], cat, 0); }
+
     function ejecutarSubidaDrive(file, cat, dur) {
       const box = document.getElementById("uploadProgressBox"), fill = document.getElementById("progFill"), pct = document.getElementById("progPercent"), tm = document.getElementById("progTime");
       document.getElementById("progTitle").innerText = "SUBIENDO: " + file.name; box.style.display = "flex"; fill.style.width = "8%"; pct.innerText = "8%";
       let seg = 0, prog = 8; const timer = setInterval(() => { seg++; tm.innerText = formatearTiempo(seg); if (prog < 92) { prog += Math.max(1, Math.round((95 - prog) / 6)); fill.style.width = prog + "%"; pct.innerText = prog + "%"; } }, 500);
       const reader = new FileReader(); reader.onload = async e => { estadoGlobal = await enviarPeticion({ accion: "subirArchivo", base64Data: e.target.result, nombreArchivo: file.name, mimeType: file.type, tipoCategoria: cat, duracionSeg: dur }); fill.style.width = "100%"; pct.innerText = "100%"; sincronizarUI(); setTimeout(() => { clearInterval(timer); box.style.display = "none"; }, 450); }; reader.readAsDataURL(file);
     }
+
+    function crearBarraControlCola() {
+      const grid = document.getElementById("playlistGrid");
+      if (!grid || document.getElementById("barraColaAutomatica")) return;
+      const bar = document.createElement("div");
+      bar.id = "barraColaAutomatica";
+      bar.style.cssText = "display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;background:rgba(15,23,42,0.85);border:1px solid #334155;padding:8px 12px;border-radius:10px;margin-bottom:10px;font-size:12px;font-weight:700;";
+      bar.innerHTML = `<div style="display:flex;align-items:center;gap:8px;"><span style="color:#38bdf8;"><i class="fas fa-list-ol"></i> COLA AUTOMÁTICA (<span id="lblCantidadCola">0</span>)</span><button type="button" onclick="iniciarReproduccionCola(this)" style="background:#0284c7;color:#fff;border:none;padding:5px 10px;border-radius:6px;font-size:11px;font-weight:800;cursor:pointer;"><i class="fas fa-play"></i> Arrancar Cola</button><button type="button" onclick="limpiarTodaLaCola()" style="background:#334155;color:#cbd5e1;border:none;padding:5px 8px;border-radius:6px;font-size:11px;cursor:pointer;">Limpiar</button></div><div style="display:flex;align-items:center;gap:8px;"><span style="color:#f59e0b;">🔁 Mantener Switches Activos (Repetir 24/7):</span><label class="toggle-switch"><input type="checkbox" id="chkRepetirCola247" onchange="toggleRepetirCola247(this.checked)"><span class="slider"></span></label></div>`;
+      grid.parentElement.insertBefore(bar, grid);
+    }
+
+    async function toggleRepetirCola247(estado) {
+      repetirCola247 = estado;
+      guardarMemoriaLocal();
+      mostrarToast(estado ? "🔁 Modo 24/7 ON: Los switches quedarán fijos al cerrar" : "⏹️ Modo 24/7 OFF: Cada switch se apagará al terminar", "info");
+      await enviarPeticion({ accion: "actualizarConfig", valores: { repetirCola247: estado.toString() } });
+    }
+
+    async function toggleSwitchCola(id, estado) {
+      if (candadoBloqueado) return mostrarToast("🔒 Candado de emisión bloqueado", "warn");
+      if (estado) {
+        if (!colaIds.includes(id)) colaIds.push(id);
+      } else {
+        colaIds = colaIds.filter(x => x !== id);
+      }
+      sincronizarUI();
+      await enviarPeticion({ accion: "actualizarConfig", valores: { colaIds: JSON.stringify(colaIds) } });
+    }
+
+    async function limpiarTodaLaCola() {
+      colaIds = [];
+      sincronizarUI();
+      await enviarPeticion({ accion: "actualizarConfig", valores: { colaIds: "" } });
+    }
+
+    function iniciarReproduccionCola(btn) {
+      marcarBoton(btn);
+      const validos = colaIds.filter(id => (estadoGlobal.playlist || []).some(c => c.id === id));
+      if (!validos.length) return mostrarToast("⚠️ Enciende primero el switch 'COLA' en los videos que deseas emitir", "warn");
+      const primerIdx = estadoGlobal.playlist.findIndex(c => c.id === validos[0]);
+      if (primerIdx !== -1) {
+        document.getElementById("modoOperacion").value = "automatico";
+        enviarPeticion({ accion: "actualizarConfig", valores: { modoOperacion: "automatico", colaIds: JSON.stringify(validos), repetirCola247: repetirCola247.toString() } });
+        reproducirClipEnIndice(primerIdx, true);
+      }
+    }
+
     function sincronizarUI() {
       const cfg = estadoGlobal.config || {}, logo = document.getElementById("pgmLogo"), logoG = document.getElementById("pgmLogoGrande");
       const mLogo = document.getElementById("chkMostrarLogo").checked, mLogoG = document.getElementById("chkMostrarLogoGrande").checked;
@@ -556,17 +620,20 @@
       const esTk = document.getElementById("formatoPantalla").value === "9:16"; document.getElementById("programWrapper").classList.toggle("tiktok-mode", esTk); document.getElementById("previewWrapper").classList.toggle("tiktok-mode", esTk);
       dibujarParrillaYMonitores();
     }
-    
-       function dibujarParrillaYMonitores() {
+
+    function dibujarParrillaYMonitores() {
       const grid = document.getElementById("playlistGrid"); grid.innerHTML = ""; let tot = 0;
+      const lblCola = document.getElementById("lblCantidadCola");
+      if (lblCola) lblCola.innerText = colaIds.length;
       (estadoGlobal.playlist || []).forEach((c) => {
         tot += c.duracion; const esPrev = clipEnPrevio && clipEnPrevio.id === c.id;
+        const enCola = colaIds.includes(c.id);
         const cls = "clip-card" + (c.alAire ? " state-air" : "") + (esPrev && !c.alAire ? " state-prev" : "") + (c.emergencia ? " state-emerg" : "");
         const card = document.createElement("div"); card.className = cls;
         card.onclick = () => { if (candadoBloqueado) return mostrarToast("🔒 Candado activo", "warn"); clipSeleccionadoGrid = c; clipEnPrevio = c; renderizarMonitorPrevio(true); sincronizarUI(); };
         const thSrc = c.thumb ? urlFotoDriveHD(c.thumb) : (extraerIdDrive(c.url) ? urlFotoDriveHD(c.url) : "");
-        const thumbHtml = thSrc ? `<img src="${thSrc}" onerror="this.outerHTML='<i class=\\'fas fa-video\\'></i>'">` : `<i class="fas fa-film"></i>`;
-        card.innerHTML = `<div class="clip-thumb ${c.filtro}">${thumbHtml}${c.emitido ? '<span class="badge-played">EMITIDO</span>' : ''}<button class="btn-del-card" onclick="event.stopPropagation(); borrarClipRapido('${c.id}', this)"><i class="fas fa-trash"></i></button><span class="clip-duration-badge">${formatearTiempo(c.duracion)}</span></div><div class="clip-info"><div class="clip-title" title="${c.titulo}">${c.titulo}</div><div class="clip-switch-bar" onclick="event.stopPropagation()"><span style="color:${c.alAire ? '#ef4444' : '#94a3b8'}">${c.alAire ? '🔴 AL AIRE' : '⚪ INTERNO'}</span><label class="toggle-switch"><input type="checkbox" ${c.alAire ? 'checked' : ''} onchange="toggleSwitchClip('${c.id}', this.checked)"><span class="slider"></span></label></div></div>`;
+                const thumbHtml = thSrc ? `<img src="${thSrc}" onerror="this.outerHTML='<i class=\\'fas fa-video\\'></i>'">` : `<i class="fas fa-film"></i>`;
+        card.innerHTML = `<div class="clip-thumb ${c.filtro}">${thumbHtml}${c.emitido ? '<span class="badge-played">EMITIDO</span>' : ''}<button class="btn-del-card" onclick="event.stopPropagation(); borrarClipRapido('${c.id}', this)"><i class="fas fa-trash"></i></button><span class="clip-duration-badge">${formatearTiempo(c.duracion)}</span></div><div class="clip-info"><div class="clip-title" title="${c.titulo}">${c.titulo}</div><div class="clip-switch-bar" onclick="event.stopPropagation()"><span style="color:${c.alAire ? '#ef4444' : '#94a3b8'}">${c.alAire ? '🔴 AL AIRE' : '⚪ INTERNO'}</span><label class="toggle-switch"><input type="checkbox" ${c.alAire ? 'checked' : ''} onchange="toggleSwitchClip('${c.id}', this.checked)"><span class="slider"></span></label></div><div class="clip-switch-bar" style="margin-top:4px;border-top:1px dashed rgba(148,163,184,0.2);padding-top:4px;" onclick="event.stopPropagation()"><span style="color:${enCola ? '#38bdf8' : '#64748b'}">${enCola ? '📋 EN COLA' : '➕ COLA'}</span><label class="toggle-switch"><input type="checkbox" ${enCola ? 'checked' : ''} onchange="toggleSwitchCola('${c.id}', this.checked)"><span class="slider"></span></label></div></div>`;
         grid.appendChild(card);
       });
       document.getElementById("tiempoTotalSumado").innerText = formatearTiempo(tot); construirSegmentosTimeline(tot); renderizarMonitorPrevio(); renderizarMonitorAire(); guardarMemoriaLocal();
@@ -583,15 +650,55 @@
     }
 
     async function enviarPrevioAlAire(btn) { if (!clipEnPrevio) return mostrarToast("⚠️ Selecciona primero un clip en Monitor 1", "warn"); const id = clipEnPrevio.id; clipEnPrevio = null; await toggleSwitchClip(id, true); marcarBoton(btn); }
-    
-        async function reproducirClipEnIndice(idx, enviar = true) {
+
+    async function avanzarSiguienteEnColaOLista(idxActual, enviar = true) {
+      const lista = estadoGlobal.playlist || [];
+      if (!lista.length) return;
+      const clipTerminado = lista[idxActual];
+
+      if (colaIds.length > 0) {
+        if (clipTerminado && colaIds.includes(clipTerminado.id) && !repetirCola247) {
+          colaIds = colaIds.filter(id => id !== clipTerminado.id);
+          if (enviar) enviarPeticion({ accion: "actualizarConfig", valores: { colaIds: JSON.stringify(colaIds) } });
+        }
+
+        const validos = colaIds.filter(id => lista.some(c => c.id === id));
+        if (validos.length > 0) {
+          let siguienteId = validos[0];
+          if (repetirCola247 && clipTerminado) {
+            const posEnCola = validos.indexOf(clipTerminado.id);
+            siguienteId = (posEnCola !== -1 && posEnCola + 1 < validos.length) ? validos[posEnCola + 1] : validos[0];
+          }
+          const sigIdx = lista.findIndex(c => c.id === siguienteId);
+          if (sigIdx !== -1) {
+            reproducirClipEnIndice(sigIdx, enviar);
+            return;
+          }
+        } else {
+          sincronizarUI();
+          if (enviar) controlMonitorAire("stop");
+          return;
+        }
+      }
+
+      reproducirClipEnIndice(idxActual + 1, enviar);
+    }
+
+    async function reproducirClipEnIndice(idx, enviar = true) {
       const lista = estadoGlobal.playlist || []; if (!lista.length) return;
       if (idx >= lista.length) { if (String(estadoGlobal.config.bucleInfinito) !== "false") idx = 0; else return; }
       indiceActual = idx; const clip = lista[idx]; lista.forEach((c, i) => { c.alAire = (i === idx); if (i === idx) c.emitido = true; });
       inicioClipMs = Date.now(); document.getElementById("infoClipActual").innerText = "Al aire: " + clip.titulo; sincronizarUI(); clearTimeout(timerAutoAvance);
-      const vidAire = document.querySelector("#programMediaContainer video"); if (vidAire) vidAire.onended = () => reproducirClipEnIndice(idx + 1, true);
-      if (document.getElementById("modoOperacion").value === "automatico") timerAutoAvance = setTimeout(() => reproducirClipEnIndice(idx + 1, true), ((clip.duracion || 30) / (clip.velocidad || 1)) * 1000);
-      if (enviar) { await enviarPeticion({ accion: "accionClip", subAccion: "apagar_todos_switches" }); await enviarPeticion({ accion: "accionClip", clipId: clip.id, subAccion: "switch_aire", valorExtra: true }); await enviarPeticion({ accion: "actualizarConfig", valores: { videoActualId: clip.id, inicioTimestamp: inicioClipMs, estadoReproduccion: "play" } }); }
+      const vidAire = document.querySelector("#programMediaContainer video");
+      if (vidAire) vidAire.onended = () => avanzarSiguienteEnColaOLista(idx, true);
+      if (document.getElementById("modoOperacion").value === "automatico") {
+        timerAutoAvance = setTimeout(() => avanzarSiguienteEnColaOLista(idx, true), ((clip.duracion || 30) / (clip.velocidad || 1)) * 1000);
+      }
+      if (enviar) {
+        await enviarPeticion({ accion: "accionClip", subAccion: "apagar_todos_switches" });
+        await enviarPeticion({ accion: "accionClip", clipId: clip.id, subAccion: "switch_aire", valorExtra: true });
+        await enviarPeticion({ accion: "actualizarConfig", valores: { videoActualId: clip.id, inicioTimestamp: inicioClipMs, estadoReproduccion: "play", colaIds: JSON.stringify(colaIds), repetirCola247: repetirCola247.toString() } });
+      }
     }
 
     async function toggleEmergenciaEnVivo(btn) {
@@ -606,37 +713,60 @@
     function detenerCamaraLocal(btn) { marcarBoton(btn); if (camStream) camStream.getTracks().forEach(t => t.stop()); camStream = null; renderizarMonitorPrevio(true); }
     async function toggleCamaraAlAire(chk) { estadoGlobal = await enviarPeticion({ accion: "actualizarConfig", valores: { camaraActiva: chk.checked.toString(), camaraUrl: document.getElementById("inpCamaraUrl").value.trim() } }); }
     function controlMonitorPrevio(acc, btn) { marcarBoton(btn); if (acc === "stop") { clipEnPrevio = null; renderizarMonitorPrevio(true); sincronizarUI(); return; } const v = document.querySelector("#previewMediaContainer video"); if (v) { if (acc === "play") v.play().catch(() => {}); if (acc === "pause") v.pause(); } else if (acc === "play") renderizarMonitorPrevio(true); }
-       async function controlMonitorAire(acc, btn) { marcarBoton(btn); if (acc === "stop") { clearTimeout(timerAutoAvance); (estadoGlobal.playlist || []).forEach(c => c.alAire = false); sincronizarUI(); await enviarPeticion({ accion: "accionClip", subAccion: "apagar_todos_switches" }); await enviarPeticion({ accion: "actualizarConfig", valores: { videoActualId: "", estadoReproduccion: "stop" } }); return; } const v = document.querySelector("#programMediaContainer video"); if (v) { if (acc === "play") v.play().catch(() => {}); if (acc === "pause") v.pause(); } else if (acc === "play") renderizarMonitorAire(true); await enviarPeticion({ accion: "actualizarConfig", valores: { estadoReproduccion: acc } }); }
-    function actualizarAgujaMaestra() { const lista = estadoGlobal.playlist || []; if (!lista.length) return; let tot = 0, prev = 0, idxAire = lista.findIndex(c => c.alAire); if (idxAire === -1) idxAire = indiceActual; lista.forEach((c, i) => { tot += c.duracion; if (i < idxAire) prev += c.duracion; }); const clip = lista[idxAire], v = document.querySelector("#programMediaContainer video"); const trans = (v && !isNaN(v.currentTime) && v.currentTime > 0) ? Math.floor(v.currentTime) : (clip ? Math.min(clip.duracion, Math.floor((Date.now() - inicioClipMs) / 1000)) : 0); const tg = prev + trans, rest = clip ? Math.max(0, clip.duracion - trans) : 0; document.getElementById("tiempoTranscurridoTotal").innerText = formatearTiempo(tg); document.getElementById("tiempoRestanteClip").innerText = formatearTiempo(rest); document.getElementById("masterNeedle").style.left = (tot > 0 ? Math.min(100, (tg / tot) * 100) : 0) + "%"; }
+    async function controlMonitorAire(acc, btn) { marcarBoton(btn); if (acc === "stop") { clearTimeout(timerAutoAvance); (estadoGlobal.playlist || []).forEach(c => c.alAire = false); sincronizarUI(); await enviarPeticion({ accion: "accionClip", subAccion: "apagar_todos_switches" }); await enviarPeticion({ accion: "actualizarConfig", valores: { videoActualId: "", estadoReproduccion: "stop" } }); return; } const v = document.querySelector("#programMediaContainer video"); if (v) { if (acc === "play") v.play().catch(() => {}); if (acc === "pause") v.pause(); } else if (acc === "play") renderizarMonitorAire(true); await enviarPeticion({ accion: "actualizarConfig", valores: { estadoReproduccion: acc } }); }
+        function actualizarAgujaMaestra() { const lista = estadoGlobal.playlist || []; if (!lista.length) return; let tot = 0, prev = 0, idxAire = lista.findIndex(c => c.alAire); if (idxAire === -1) idxAire = indiceActual; lista.forEach((c, i) => { tot += c.duracion; if (i < idxAire) prev += c.duracion; }); const clip = lista[idxAire], v = document.querySelector("#programMediaContainer video"); const trans = (v && !isNaN(v.currentTime) && v.currentTime > 0) ? Math.floor(v.currentTime) : (clip ? Math.min(clip.duracion, Math.floor((Date.now() - inicioClipMs) / 1000)) : 0); const tg = prev + trans, rest = clip ? Math.max(0, clip.duracion - trans) : 0; document.getElementById("tiempoTranscurridoTotal").innerText = formatearTiempo(tg); document.getElementById("tiempoRestanteClip").innerText = formatearTiempo(rest); document.getElementById("masterNeedle").style.left = (tot > 0 ? Math.min(100, (tg / tot) * 100) : 0) + "%"; }
+
     function construirSegmentosTimeline(tot) { const tr = document.getElementById("masterTrack"), nd = document.getElementById("masterNeedle"); tr.innerHTML = ""; tr.appendChild(nd); if (tot <= 0) return; (estadoGlobal.playlist || []).forEach((c, i) => { const s = document.createElement("div"); s.className = "track-segment"; s.style.width = ((c.duracion / tot) * 100) + "%"; s.style.background = c.alAire ? "rgba(239,68,68,0.45)" : (i % 2 === 0 ? "rgba(59,130,246,0.25)" : "rgba(16,185,129,0.25)"); s.innerText = c.titulo; tr.appendChild(s); }); }
+
     document.addEventListener("contextmenu", e => { const card = e.target.closest(".clip-card"); if (!card) return; e.preventDefault(); const idx = Array.from(document.querySelectorAll(".clip-card")).indexOf(card); if (idx !== -1 && estadoGlobal.playlist[idx]) { clipSeleccionadoCtx = estadoGlobal.playlist[idx]; const m = document.getElementById("contextMenu"); m.style.display = "block"; m.style.left = Math.min(e.clientX, window.innerWidth - 230) + "px"; m.style.top = Math.max(10, Math.min(e.clientY - 80, window.innerHeight - 360)) + "px"; } });
+
     document.addEventListener("click", () => { document.getElementById("contextMenu").style.display = "none"; });
+
     async function ejecutarAccionCtx(acc, val) { if (!clipSeleccionadoCtx) return; if (acc === "enviar_previo") { clipEnPrevio = clipSeleccionadoCtx; renderizarMonitorPrevio(true); sincronizarUI(); return; } if (acc === "reproducir_ahora") { const idx = estadoGlobal.playlist.findIndex(c => c.id === clipSeleccionadoCtx.id); if (idx !== -1) reproducirClipEnIndice(idx, true); return; } if (acc === "renombrar") { const nuevo = prompt("Nuevo nombre para mostrar en pantalla TV:", clipSeleccionadoCtx.titulo); if (!nuevo) return; val = nuevo; } if (acc === "emergencia") val = !clipSeleccionadoCtx.emergencia; estadoGlobal = await enviarPeticion({ accion: "accionClip", clipId: clipSeleccionadoCtx.id, subAccion: acc, valorExtra: val }); sincronizarUI(); }
+
     function enviarSeleccionadoAPrevio(btn) { marcarBoton(btn); if (clipSeleccionadoGrid) { clipEnPrevio = clipSeleccionadoGrid; renderizarMonitorPrevio(true); sincronizarUI(); } }
-    function toggleTransmisionContinua(btn) { marcarBoton(btn); reproducirClipEnIndice(0, true); }
+
+    function toggleTransmisionContinua(btn) { marcarBoton(btn); if (colaIds.length > 0) iniciarReproduccionCola(btn); else reproducirClipEnIndice(0, true); }
+
     async function reiniciarHistorialEmitidos(btn) { estadoGlobal = await enviarPeticion({ accion: "accionClip", subAccion: "limpiar_emitidos" }, btn); sincronizarUI(); }
-    async function borrarClipRapido(id, btn) { estadoGlobal = await enviarPeticion({ accion: "accionClip", clipId: id, subAccion: "eliminar" }, btn); sincronizarUI(); }
-    async function agregarEnlaceYoutube(btn) { const url = document.getElementById("youtubeUrlInput").value.trim(), dur = Number(document.getElementById("youtubeDuracion").value) || 60, m = url.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/); if (!m || m[2].length !== 11) return mostrarToast("⚠️ Enlace YouTube inválido", "err"); estadoGlobal = await enviarPeticion({ accion: "agregarYoutube", titulo: "YouTube: " + m[2], videoId: m[2], duracionSeg: dur }, btn); document.getElementById("youtubeUrlInput").value = ""; sincronizarUI(); }
-    async function cambiarModoOperacion(sel) { await enviarPeticion({ accion: "actualizarConfig", valores: { modoOperacion: sel.value } }, sel); }
+
+    async function borrarClipRapido(id, btn) { colaIds = colaIds.filter(x => x !== id); estadoGlobal = await enviarPeticion({ accion: "accionClip", clipId: id, subAccion: "eliminar" }, btn); sincronizarUI(); }
+
+    async function agregarEnlaceYoutube(btn) { const url = document.getElementById("youtubeUrlInput").value.trim(), dur = Number(document.getElementById("youtubeDuracion").value) || 60, m = url.match(/^.*(youtu\.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/); if (!m || m[2].length !== 11) return mostrarToast("⚠️ Enlace YouTube inválido", "err"); estadoGlobal = await enviarPeticion({ accion: "agregarYoutube", titulo: "YouTube: " + m[2], videoId: m[2], duracionSeg: dur }, btn); document.getElementById("youtubeUrlInput").value = ""; sincronizarUI(); }
+
+    async function cambiarModoOperacion(sel) {
+      await enviarPeticion({ accion: "actualizarConfig", valores: { modoOperacion: sel.value, estadoReproduccion: "play" } }, sel);
+      if (sel.value === "automatico") {
+        const idxAire = (estadoGlobal.playlist || []).findIndex(c => c.alAire);
+        reproducirClipEnIndice(idxAire !== -1 ? idxAire : 0, true);
+      } else {
+        clearTimeout(timerAutoAvance);
+      }
+    }
+
     async function toggleBucleInfinito(btn) { const act = String(estadoGlobal.config.bucleInfinito) !== "false"; btn.innerHTML = `<i class="fas fa-infinity"></i> Bucle: ${!act ? "ON" : "OFF"}`; estadoGlobal = await enviarPeticion({ accion: "actualizarConfig", valores: { bucleInfinito: (!act).toString() } }, btn); }
+
     function toggleCandadoEmision(btn) { candadoBloqueado = !candadoBloqueado; btn.innerHTML = candadoBloqueado ? `<i class="fas fa-lock"></i> Bloqueado` : `<i class="fas fa-lock-open"></i> Libre`; btn.classList.toggle("btn-danger", candadoBloqueado); }
+
     function alternarTema(btn) { marcarBoton(btn); document.body.classList.toggle("tema-azulado"); guardarMemoriaLocal(); }
+
     async function toggleCorteNegro(btn) { const act = String(estadoGlobal.config.corteNegro) === "true"; estadoGlobal = await enviarPeticion({ accion: "actualizarConfig", valores: { corteNegro: (!act).toString() } }, btn); document.getElementById("programMediaContainer").style.opacity = !act ? "0" : "1"; }
+
     async function toggleMicrofono(btn) { marcarBoton(btn); if (!micStream) { try { micStream = await navigator.mediaDevices.getUserMedia({ audio: true }); const ctx = new AudioContext(), src = ctx.createMediaStreamSource(micStream), cmp = ctx.createDynamicsCompressor(); src.connect(cmp); cmp.connect(ctx.destination); btn.innerHTML = '<i class="fas fa-microphone-slash"></i> Silenciar Mic'; btn.classList.add("btn-danger"); } catch (e) { mostrarToast("⚠️ Error micrófono: " + e.message, "err"); } } else { micStream.getTracks().forEach(t => t.stop()); micStream = null; btn.innerHTML = '<i class="fas fa-microphone"></i> Micrófono en Vivo'; btn.classList.remove("btn-danger"); } }
+
     function cambiarVolumenMaestro(val) { document.getElementById("volLabel").innerText = Math.round(val * 100) + "%"; document.getElementById("zenoAudioLocal").volume = val; document.querySelectorAll("#programMediaContainer video").forEach(v => v.volume = val); }
-    function reproducirSiguiente(btn) { marcarBoton(btn); reproducirClipEnIndice(indiceActual + 1, true); }
-    async function guardarConfiguracion(btn) { guardarMemoriaLocal(); estadoGlobal = await enviarPeticion({ accion: "actualizarConfig", valores: { formato: document.getElementById("formatoPantalla").value, logoEfecto: document.getElementById("logoEfecto").value, mostrarLogo: document.getElementById("chkMostrarLogo").checked.toString(), mostrarLogoGrande: document.getElementById("chkMostrarLogoGrande").checked.toString(), mostrarNoticia: document.getElementById("chkMostrarNoticia").checked.toString(), mostrarTicker: document.getElementById("chkMostrarTicker").checked.toString(), programa: document.getElementById("inpPrograma").value, reportero: document.getElementById("inpReportero").value, titular: document.getElementById("inpTitular").value, colorNoticia: document.getElementById("inpColorNoticia").value, tickerTexto: document.getElementById("inpTickerTexto").value, tickerVelocidad: document.getElementById("inpTickerVel").value, tickerColorFondo: document.getElementById("inpTickerColor").value, mostrarMantenimiento: document.getElementById("chkMostrarMaint").checked.toString(), mensajeMantenimiento: document.getElementById("inpMaintTexto").value }}, btn); sincronizarUI(); }
-    function guardarMemoriaLocal() { localStorage.setItem("MATRIZ_JUANCHO_V2", JSON.stringify({ estadoGlobal })); }
-    function restaurarMemoriaLocal() { try { const d = JSON.parse(localStorage.getItem("MATRIZ_JUANCHO_V2")); if (d && d.estadoGlobal) { estadoGlobal = d.estadoGlobal; sincronizarUI(); } } catch (e) {} }
+
+    function reproducirSiguiente(btn) { marcarBoton(btn); avanzarSiguienteEnColaOLista(indiceActual, true); }
+
+    async function guardarConfiguracion(btn) { guardarMemoriaLocal(); estadoGlobal = await enviarPeticion({ accion: "actualizarConfig", valores: { formato: document.getElementById("formatoPantalla").value, logoEfecto: document.getElementById("logoEfecto").value, mostrarLogo: document.getElementById("chkMostrarLogo").checked.toString(), mostrarLogoGrande: document.getElementById("chkMostrarLogoGrande").checked.toString(), mostrarNoticia: document.getElementById("chkMostrarNoticia").checked.toString(), mostrarTicker: document.getElementById("chkMostrarTicker").checked.toString(), programa: document.getElementById("inpPrograma").value, reportero: document.getElementById("inpReportero").value, titular: document.getElementById("inpTitular").value, colorNoticia: document.getElementById("inpColorNoticia").value, tickerTexto: document.getElementById("inpTickerTexto").value, tickerVelocidad: document.getElementById("inpTickerVel").value, tickerColorFondo: document.getElementById("inpTickerColor").value, mostrarMantenimiento: document.getElementById("chkMostrarMaint").checked.toString(), mensajeMantenimiento: document.getElementById("inpMaintTexto").value, colaIds: JSON.stringify(colaIds), repetirCola247: repetirCola247.toString() }}, btn); sincronizarUI(); }
+
+    function guardarMemoriaLocal() { localStorage.setItem("MATRIZ_JUANCHO_V2", JSON.stringify({ estadoGlobal, colaIds, repetirCola247 })); }
+
+    function restaurarMemoriaLocal() { try { const d = JSON.parse(localStorage.getItem("MATRIZ_JUANCHO_V2")); if (d) { if (d.colaIds) colaIds = d.colaIds; if (d.repetirCola247 !== undefined) repetirCola247 = d.repetirCola247; if (d.estadoGlobal) { estadoGlobal = d.estadoGlobal; sincronizarUI(); } } } catch (e) {} }
+
     function formatearTiempo(s) { return Math.floor(s / 60).toString().padStart(2, "0") + ":" + Math.floor(s % 60).toString().padStart(2, "0"); }
-    
-    
-    
-    
-    
-    
-    
-        (function activarMemoriaTotalMaster() {
+
+    (function activarMemoriaTotalMaster() {
       const KEY_UI = "MATRIZ_UI_CONTROLES_V2";
       const idsTexto = ["modoOperacion", "modoDuracion", "formatoPantalla", "logoEfecto", "inpZenoUrl", "inpMaintTexto", "inpCamaraUrl", "inpPrograma", "inpReportero", "inpTitular", "inpColorNoticia", "inpTickerTexto", "inpTickerVel", "inpTickerColor"];
       const idsCheck = ["chkMostrarLogo", "chkMostrarLogoGrande", "chkMostrarMaint", "chkCamaraAire", "chkMostrarNoticia", "chkMostrarTicker"];
@@ -652,7 +782,7 @@
           const data = JSON.parse(raw);
           if (data.temaAzulado) document.body.classList.add("tema-azulado");
           if (data.vals) Object.keys(data.vals).forEach(id => { const el = document.getElementById(id); if (el) el.value = data.vals[id]; });
-          if (data.chks) Object.keys(data.chks).forEach(id => { const el = document.getElementById(id); if (el) el.checked = data.chks[id]; });
+                    if (data.chks) Object.keys(data.chks).forEach(id => { const el = document.getElementById(id); if (el) el.checked = data.chks[id]; });
           if (typeof sincronizarUI === "function") sincronizarUI();
         } catch (e) {}
       }
@@ -660,11 +790,8 @@
       document.addEventListener("input", guardarControlesLocal);
       window.addEventListener("load", restaurarControlesLocal);
     })();
-    
-    
-    
-    
-        (function crearSistemaEtiquetaSuperiorMaster() {
+
+    (function crearSistemaEtiquetaSuperiorMaster() {
       const refChk = document.getElementById("chkMostrarNoticia");
       if (!refChk) return;
       const box = document.createElement("div");
@@ -687,7 +814,184 @@
       sel.addEventListener("change", () => { inp.value = ""; enviarEtiquetaSup(); });
       inp.addEventListener("change", enviarEtiquetaSup);
     })();
+    
+     
 
+
+
+
+  (function moduloSubidaRapidaEnVivoMaster() {
+      const grid = document.getElementById("playlistGrid");
+      if (!grid || document.getElementById("boxSubidaDirectaVivo")) return;
+      const box = document.createElement("div");
+      box.id = "boxSubidaDirectaVivo";
+      box.style.cssText = "display:flex;align-items:center;justify-content:space-between;background:rgba(15,23,42,0.85);border:1px solid #38bdf8;padding:8px 14px;border-radius:10px;margin-bottom:10px;font-size:12px;font-weight:800;";
+      box.innerHTML = `<span style="color:#38bdf8;"><i class="fas fa-bolt"></i> SUBIDA INMEDIATA AL AIRE (EN VIVO)</span><label class="toggle-switch"><input type="checkbox" id="chkSubidaDirectaVivo"><span class="slider"></span></label>`;
+      grid.parentElement.insertBefore(box, grid);
+
+      const chk = document.getElementById("chkSubidaDirectaVivo");
+      chk.checked = localStorage.getItem("MASTER_SUBIDA_VIVO") === "true";
+      chk.addEventListener("change", () => {
+        localStorage.setItem("MASTER_SUBIDA_VIVO", chk.checked.toString());
+        mostrarToast(chk.checked ? "⚡ Subida Directa ON: Lo que subas saldrá AL AIRE al instante" : "📥 Subida Directa OFF: Se guardará en parrilla", "info");
+      });
+
+      const _origEnviar = enviarPeticion;
+      enviarPeticion = async function(payload, btn = null) {
+        const idsAntes = new Set((estadoGlobal.playlist || []).map(x => x.id));
+        const res = await _origEnviar(payload, btn);
+        if (payload && payload.accion === "subirArchivo" && chk.checked && res && res.playlist) {
+          const nuevoClip = res.playlist.find(x => !idsAntes.has(x.id)) || res.playlist[res.playlist.length - 1];
+          if (nuevoClip && nuevoClip.id) {
+            await toggleSwitchClip(nuevoClip.id, true);
+          }
+        }
+        return res;
+      };
+    })();
+    
+    
+    
+    
+    
+    
+        
+        
+        
+        
+            (function moduloEnlaceServidorGithubMaster() {
+      const grid = document.getElementById("playlistGrid");
+      if (!grid || document.getElementById("boxEnlaceGithubMP4")) return;
+      const box = document.createElement("div");
+      box.id = "boxEnlaceGithubMP4";
+      box.style.cssText = "background:rgba(15,23,42,0.88);border:1px solid #38bdf8;padding:12px;border-radius:10px;margin-bottom:10px;font-size:12px;";
+      box.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
+          <span style="color:#38bdf8;font-weight:800;"><i class="fab fa-github"></i> SERVIDOR GITHUB MP4 (1 O VARIOS ENLACES)</span>
+          <button type="button" onclick="limpiarTodosVideosServidor(this)" style="background:#dc2626;color:#fff;border:none;padding:5px 10px;border-radius:6px;font-size:11px;font-weight:800;cursor:pointer;"><i class="fas fa-trash-alt"></i> Limpiar Todo Servidor</button>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;">
+          <textarea id="inpGithubUrlsMasivo" rows="2" placeholder="Pega aquí 1 enlace o 50 enlaces https://... (uno debajo del otro)" style="flex:1;min-width:240px;padding:7px 10px;border-radius:6px;border:1px solid #334155;background:#0f172a;color:#fff;font-family:inherit;resize:vertical;"></textarea>
+          <button type="button" onclick="importarVideosServidorGithub(this)" style="background:linear-gradient(135deg,#2563eb,#06b6d4);color:#fff;border:none;padding:10px 16px;border-radius:8px;font-weight:800;cursor:pointer;white-space:nowrap;"><i class="fas fa-cloud-upload-alt"></i> Importar Enlaces</button>
+        </div>
+        <div id="listaVideosServidorPanel" style="margin-top:8px;max-height:135px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;"></div>
+      `;
+      grid.parentElement.insertBefore(box, grid);
+
+      const _origDibujar = dibujarParrillaYMonitores;
+      dibujarParrillaYMonitores = function() {
+        _origDibujar();
+        actualizarListaVisualServidor();
+      };
+      actualizarListaVisualServidor();
+    })();
+
+    function esClipDeServidorExterno(c) {
+      return c && c.url && c.url.startsWith("http") && !c.url.includes("drive.google") && c.tipo !== "youtube";
+    }
+    
+        function actualizarListaVisualServidor() {
+      const cont = document.getElementById("listaVideosServidorPanel");
+      if (!cont) return;
+      const externos = (estadoGlobal.playlist || []).filter(esClipDeServidorExterno);
+      if (!externos.length) {
+        cont.innerHTML = `<span style="color:#64748b;font-size:11px;">No hay enlaces externos de servidor cargados aún.</span>`;
+        return;
+      }
+      cont.innerHTML = externos.map((c, i) => `
+        <div style="display:flex;align-items:center;justify-content:space-between;background:rgba(30,41,59,0.75);padding:5px 10px;border-radius:6px;border:1px solid #334155;">
+          <span style="color:#e2e8f0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:78%;">${i + 1}. ${c.titulo}</span>
+          <button type="button" onclick="borrarClipRapido('${c.id}', this)" title="Eliminar este enlace" style="background:#ef4444;color:#fff;border:none;padding:3px 8px;border-radius:5px;font-size:11px;font-weight:700;cursor:pointer;"><i class="fas fa-trash"></i> Eliminar</button>
+        </div>
+      `).join("");
+    }
+
+    async function limpiarTodosVideosServidor(btn) {
+      const externos = (estadoGlobal.playlist || []).filter(esClipDeServidorExterno);
+      if (!externos.length) return mostrarToast("⚠️ No hay enlaces de servidor para borrar", "warn");
+      marcarBoton(btn);
+      mostrarToast("⏳ Eliminando " + externos.length + " videos del servidor...", "warn");
+      for (const clip of externos) {
+        colaIds = colaIds.filter(x => x !== clip.id);
+        estadoGlobal = await enviarPeticion({ accion: "accionClip", clipId: clip.id, subAccion: "eliminar" });
+      }
+      sincronizarUI();
+      mostrarToast("✅ Todos los enlaces del servidor fueron eliminados", "ok");
+    }
+    
+        function leerDuracionVideoUrl(url) {
+      return new Promise(resolve => {
+        const v = document.createElement("video");
+        v.preload = "metadata";
+        const to = setTimeout(() => resolve(60), 6000);
+        v.onloadedmetadata = () => { clearTimeout(to); resolve(Math.round(v.duration) || 60); };
+        v.onerror = () => { clearTimeout(to); resolve(60); };
+        v.src = url;
+      });
+    }
+
+    async function importarVideosServidorGithub(btn) {
+      const rawTxt = document.getElementById("inpGithubUrlsMasivo").value.trim();
+      const lineas = rawTxt.split(/\r?\n/).map(l => l.trim()).filter(l => l.startsWith("http"));
+      if (!lineas.length) return mostrarToast("⚠️ Pega al menos una URL válida (https://...)", "err");
+
+      marcarBoton(btn);
+      const idsAntes = new Set((estadoGlobal.playlist || []).map(x => x.id));
+
+      for (let i = 0; i < lineas.length; i++) {
+        mostrarToast(`⏳ Importando video ${i + 1} de ${lineas.length}...`, "info");
+        let urlFinal = lineas[i];
+        if (urlFinal.includes("https://github.com") && urlFinal.includes("/blob/")) {
+          urlFinal = urlFinal.replace("https://github.com", "https://githubusercontent.com").replace("/blob/", "/");
+        }
+        const nombreAuto = decodeURIComponent(urlFinal.split("/").pop().split("?")[0]).replace(/\.(mp4|webm|mov)$/i, "") || ("Video " + (i + 1));
+        const durSeg = await leerDuracionVideoUrl(urlFinal);
+        estadoGlobal = await enviarPeticion({
+          accion: "agregarYoutube",
+          titulo: nombreAuto,
+          videoId: urlFinal,
+          url: urlFinal,
+          tipo: "video",
+          duracionSeg: durSeg
+        });
+      }
+
+      document.getElementById("inpGithubUrlsMasivo").value = "";
+      sincronizarUI();
+      mostrarToast(`✅ ¡${lineas.length} video(s) importados a la parrilla!`, "ok");
+
+      const chkVivo = document.getElementById("chkSubidaDirectaVivo");
+      if (chkVivo && chkVivo.checked && estadoGlobal && estadoGlobal.playlist) {
+        const nuevoClip = estadoGlobal.playlist.find(x => !idsAntes.has(x.id));
+        if (nuevoClip && nuevoClip.id) await toggleSwitchClip(nuevoClip.id, true);
+      }
+    }
+    
+    
+    
+    
+        (function mantenerPantallaActivaMaster() {
+      let wakeLockMaster = null;
+      async function activarWakeLockMaster() {
+        try {
+          if ("wakeLock" in navigator && document.visibilityState === "visible") {
+            wakeLockMaster = await navigator.wakeLock.request("screen");
+          }
+        } catch (e) {}
+      }
+      ["click", "touchstart", "keydown", "mousemove"].forEach(ev => {
+        document.addEventListener(ev, activarWakeLockMaster, { passive: true });
+      });
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") activarWakeLockMaster();
+      });
+      setInterval(() => {
+        if (!wakeLockMaster || wakeLockMaster.released) activarWakeLockMaster();
+      }, 20000);
+      activarWakeLockMaster();
+    })();
+    
+    
 
   </script>
 </body>
