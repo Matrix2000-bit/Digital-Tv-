@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MASTER CONTROL TV - ESTUDIO MATRIZ PRO 2.0</title>
+  <script>
+    const lk = document.createElement("link");
+    lk.rel = "stylesheet";
+    const cdnHost = ["cdnjs", "cloudflare", "com"].join(".");
+    lk.href = ["https:/", cdnHost, "ajax/libs/font-awesome/6.4.0/css/all.min.css"].join("/");
+    document.head.appendChild(lk);
+  </script>
+  <style>
+    :root {
+      --bg-main: #090d16; --bg-panel: #111827; --bg-card: #1f2937;
+      --accent: #3b82f6; --danger: #ef4444; --success: #10b981;
+      --warn: #f59e0b; --text-main: #f8fafc; --text-muted: #94a3b8; --border: #2d3748;
+    }
+    body.tema-azulado {
+      --bg-main: #04132c; --bg-panel: #082047; --bg-card: #0e316b;
+      --accent: #00d4ff; --border: #1d4ed8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; }
+    body { background: var(--bg-main); color: var(--text-main); overflow-x: hidden; }
+    #lockScreen {
+      position: fixed; inset: 0; background: #020617; z-index: 9999;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .lock-box {
+      background: #0f172a; border: 1px solid #334155; padding: 36px; border-radius: 18px;
+      text-align: center; width: 90%; max-width: 360px;
+    }
+    .pin-input {
+      width: 100%; padding: 14px; font-size: 26px; text-align: center; letter-spacing: 12px;
+      background: #020617; border: 2px solid #3b82f6; color: #fff; border-radius: 10px; margin: 18px 0;
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #2563eb, #06b6d4); color: #fff; border: none;
+      padding: 11px 18px; border-radius: 8px; font-weight: 700; cursor: pointer; width: 100%;
+      text-transform: uppercase; letter-spacing: 1px; transition: 0.15s;
+    }
+    header {
+      background: var(--bg-panel); border-bottom: 1px solid var(--border); padding: 10px 18px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .tally-live { background: #334155; color: #fff; padding: 5px 12px; border-radius: 6px; font-weight: 900; font-size: 12px; }
+    .tally-live.on { background: var(--danger); box-shadow: 0 0 12px #ef4444; }
+
+    select, input[type="text"], input[type="number"], textarea {
+      background: var(--bg-main); border: 1px solid var(--border); color: var(--text-main);
+      padding: 7px 10px; border-radius: 8px; font-size: 13px;
+    }
+    .btn-sm {
+      padding: 7px 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg-card);
+      color: #fff; font-weight: 600; font-size: 12px; cursor: pointer; transition: 0.15s;
+    }
+    .btn-sm:hover { border-color: var(--accent); }
+    .btn-clicked { background: #2563eb !important; border-color: #60a5fa !important; box-shadow: 0 0 10px #3b82f6; }
+    .btn-danger { background: #991b1b; border-color: #ef4444; }
+    .btn-success { background: #065f46; border-color: #10b981; }
+    .btn-warn { background: #92400e; border-color: #f59e0b; }
+    .monitors-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; padding: 14px; position: relative; }
+    @media (max-width: 900px) { .monitors-grid { grid-template-columns: 1fr; } }
+    .monitor-card { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px; padding: 10px; }
+    .monitor-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 12px; font-weight: 800; gap: 6px; flex-wrap: wrap; }
+    .monitor-controls { display: flex; gap: 6px; margin-top: 8px; justify-content: center; flex-wrap: wrap; }
+    .screen-wrapper {
+      position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 8px;
+      overflow: hidden; display: flex; align-items: center; justify-content: center; margin: auto;
+    }
+    .screen-wrapper.tiktok-mode { aspect-ratio: 9 / 16; max-height: 360px; width: auto; }
+    .screen-wrapper video, .screen-wrapper img.media-proj { width: 100%; height: 100%; object-fit: cover; border: none; }
+    .screen-wrapper iframe.drive-clean {
+      position: absolute; top: -54px; left: -2%; width: 104%; height: calc(100% + 108px);
+      border: none; pointer-events: auto; z-index: 5; filter: brightness(1.08) contrast(1.06);
+    }
+    .split-2x { display: grid !important; grid-template-columns: 1fr 1fr; width: 100%; height: 100%; gap: 2px; background: #000; }
+    .split-slot { position: relative; width: 100%; height: 100%; overflow: hidden; background: #020617; }
+    .tv-logo { position: absolute; top: 10px; right: 12px; width: 56px; height: auto; z-index: 25; pointer-events: none; }
+    .tv-logo-grande {
+      position: absolute; inset: 0; margin: auto; max-width: 68%; max-height: 68%;
+      z-index: 22; pointer-events: none; object-fit: contain; filter: drop-shadow(0 6px 18px rgba(0,0,0,0.85));
+    }
+    .maint-overlay {
+      position: absolute; inset: 0; background: rgba(2, 6, 23, 0.86); z-index: 21;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 18px; color: #fff; font-weight: 800; font-size: 14px;
+    }
+    
+       .logo-spin { animation: spinSlow 8s linear infinite; }
+    .logo-pulse { animation: pulseLogo 2s ease-in-out infinite; }
+    @keyframes spinSlow { 100% { transform: rotateY(360deg); } }
+    @keyframes pulseLogo { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+    .lower-third { position: absolute; bottom: 26px; left: 12px; right: 12px; z-index: 26; border-radius: 6px; overflow: hidden; font-size: 11px; pointer-events: none; }
+    .lt-top { padding: 3px 10px; font-weight: 900; text-transform: uppercase; display: flex; justify-content: space-between; }
+    .lt-bottom { background: rgba(255,255,255,0.95); color: #0f172a; padding: 4px 10px; font-weight: 700; }
+    .ticker-bar { position: absolute; bottom: 0; left: 0; right: 0; height: 22px; z-index: 27; display: flex; align-items: center; overflow: hidden; font-size: 11px; font-weight: 700; pointer-events: none; }
+    .ticker-text { white-space: nowrap; padding-left: 100%; animation: marquee 20s linear infinite; }
+    @keyframes marquee { 0% { transform: translateX(0); } 100% { transform: translateX(-100%); } }
+    .timeline-section { margin: 0 14px 14px; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+    .timeline-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 12px; flex-wrap: wrap; gap: 6px; }
+    .master-track { position: relative; height: 28px; background: #020617; border-radius: 6px; border: 1px solid #334155; overflow: hidden; display: flex; }
+    .track-segment { height: 100%; border-right: 1px solid rgba(255,255,255,0.2); display: flex; align-items: center; justify-content: center; font-size: 10px; color: #f8fafc; overflow: hidden; white-space: nowrap; padding: 0 4px; }
+    #masterNeedle { position: absolute; top: 0; bottom: 0; width: 3px; background: #ef4444; left: 0%; z-index: 15; transition: left 0.25s linear; }
+    .needle-head { position: absolute; top: -2px; left: -6px; color: #ef4444; font-size: 13px; text-shadow: 0 0 6px #000; }
+    .track-legend { display: flex; gap: 14px; margin-top: 8px; flex-wrap: wrap; }
+    .legend-item { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #ffffff; font-weight: 700; background: #0f172a; padding: 4px 10px; border-radius: 6px; border: 1px solid #334155; }
+    .legend-dot { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+    .workspace-grid { display: grid; grid-template-columns: 350px 1fr; gap: 14px; padding: 0 14px 24px; }
+    @media (max-width: 1024px) { .workspace-grid { grid-template-columns: 1fr; } }
+    .control-box { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+    .control-box h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--accent); margin-bottom: 10px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+    .upload-3d-zone {
+      border: 2px dashed #38bdf8; border-radius: 14px; padding: 14px 10px; text-align: center; cursor: pointer;
+      background: linear-gradient(145deg, rgba(14,165,233,0.12), rgba(168,85,247,0.12)); transition: 0.2s;
+    }
+    .upload-3d-zone:hover { border-color: #f472b6; transform: translateY(-2px); }
+    .playlist-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 12px; }
+    .clip-card { background: var(--bg-card); border: 2px solid var(--border); border-radius: 10px; overflow: hidden; position: relative; cursor: pointer; transition: 0.2s; }
+    .clip-card.state-air { border-color: #ef4444 !important; box-shadow: 0 0 14px rgba(239,68,68,0.55); }
+    .clip-card.state-prev { border-color: #10b981 !important; box-shadow: 0 0 12px rgba(16,185,129,0.45); }
+    
+        @keyframes blinkOrange { 0%, 100% { border-color: #f97316; box-shadow: 0 0 14px #f97316; } 50% { border-color: #fed7aa; box-shadow: 0 0 4px #f97316; } }
+    .clip-card.state-emerg { animation: blinkOrange 0.9s infinite; }
+    .clip-thumb { height: 112px; background: #020617; display: flex; align-items: center; justify-content: center; position: relative; font-size: 28px; color: #38bdf8; overflow: hidden; }
+    .clip-thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .btn-del-card { position: absolute; top: 6px; right: 6px; background: rgba(239,68,68,0.92); color: #fff; border: none; border-radius: 6px; padding: 4px 8px; font-size: 11px; cursor: pointer; z-index: 15; }
+    .badge-played { position: absolute; top: 6px; left: 6px; background: rgba(15,23,42,0.9); color: #38bdf8; font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 4px; border: 1px solid #38bdf8; }
+    .clip-duration-badge { position: absolute; bottom: 6px; right: 6px; background: rgba(0,0,0,0.85); padding: 2px 6px; border-radius: 4px; font-size: 11px; color: #fff; }
+    .clip-info { padding: 8px 10px; }
+    .clip-title { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 6px; }
+    .clip-switch-bar { display: flex; justify-content: space-between; align-items: center; background: #0f172a; padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: 800; }
+    .switch-row { display: flex; justify-content: space-between; align-items: center; background: rgba(15, 23, 42, 0.7); border: 1px solid var(--border); padding: 7px 10px; border-radius: 8px; margin-bottom: 8px; font-size: 12px; font-weight: 600; }
+    .toggle-switch { position: relative; display: inline-block; width: 40px; height: 20px; flex-shrink: 0; }
+    .toggle-switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; cursor: pointer; inset: 0; background-color: #475569; transition: .2s; border-radius: 34px; }
+    .slider:before { position: absolute; content: ""; height: 14px; width: 14px; left: 3px; bottom: 3px; background-color: #fff; transition: .2s; border-radius: 50%; }
+    input:checked + .slider { background-color: #ef4444; }
+    input:checked + .slider:before { transform: translateX(20px); }
+    .ctx-menu-pro { position: fixed; display: none; background: #0f172a; border: 1px solid #38bdf8; border-radius: 10px; padding: 5px; z-index: 6000; min-width: 220px; box-shadow: 0 15px 35px rgba(0,0,0,0.85); }
+    .ctx-item { padding: 6px 10px; font-size: 12px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; gap: 8px; color: #f1f5f9; }
+    .ctx-item:hover { background: #2563eb; }
+    .ctx-divider { height: 1px; background: #334155; margin: 3px 0; }
+    .filter-none { filter: none; }
+    .filter-verde { filter: sepia(100%) hue-rotate(70deg) saturate(300%); }
+    .filter-azul { filter: sepia(100%) hue-rotate(190deg) saturate(300%); }
+    .filter-mono { filter: grayscale(100%) contrast(120%); }
+    .filter-invertido { filter: invert(100%); }
+    .form-row { margin-bottom: 8px; }
+    .form-row label { display: block; font-size: 11px; color: var(--text-muted); margin-bottom: 3px; }
+    .form-row input, .form-row select, .form-row textarea { width: 100%; }
+    #netToast { position: fixed; bottom: 18px; right: 18px; background: #0f172a; border: 2px solid #38bdf8; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 12px; font-weight: 800; z-index: 9997; display: none; box-shadow: 0 8px 25px rgba(0,0,0,0.8); }
+    #uploadProgressBox { position: fixed; inset: 0; background: rgba(2,6,23,0.9); z-index: 9998; display: none; flex-direction: column; align-items: center; justify-content: center; color: #fff; }
+    .prog-bar-wrap { width: 320px; height: 20px; background: #0f172a; border: 1px solid #38bdf8; border-radius: 10px; overflow: hidden; margin: 12px 0; }
+    .prog-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #3b82f6, #10b981); transition: width 0.2s; }
+    
+    
+        .tv-logo, .tv-logo-grande {
+      border-radius: 14px;
+      box-shadow: 0 0 14px 4px rgba(0, 0, 0, 0.55);
+      opacity: 0.94;
+    }
+
+
+    
+  </style>
+</head>
+ <body>
+  <div id="netToast"></div>
+  <div id="uploadProgressBox">
+    <i class="fas fa-cloud-upload-alt fa-3x" style="color:#38bdf8; margin-bottom:10px;"></i>
+    <strong id="progTitle">SUBIENDO ARCHIVO...</strong>
+    <div class="prog-bar-wrap"><div class="prog-bar-fill" id="progFill"></div></div>
+    <div style="font-size:18px; color:#10b981;"><span id="progPercent">0%</span> | <span id="progTime">00:00</span></div>
+  </div>
+  <div id="lockScreen">
+    <div class="lock-box">
+      <i class="fas fa-satellite-dish fa-2x" style="color:#38bdf8; margin-bottom:10px;"></i>
+      <h2 style="font-weight:900; color:#38bdf8;">MASTER CONTROL TV</h2>
+      <p style="font-size:13px; color:#94a3b8;">Ingrese PIN de seguridad</p>
+      <input type="password" id="pinInput" class="pin-input" maxlength="5" placeholder="•••••" onkeyup="if(event.key==='Enter') verificarPin()">
+      <button class="btn-primary" onclick="verificarPin()"><i class="fas fa-unlock-alt"></i> Desbloquear</button>
+      <p id="pinError" style="color:#ef4444; font-size:12px; margin-top:10px; display:none;">PIN incorrecto.</p>
+    </div>
+  </div>
+  <header>
+    <div style="display:flex; align-items:center; gap:10px;">
+      <span class="tally-live on" id="tallyBadge"><i class="fas fa-circle"></i> AL AIRE</span>
+      <div><strong style="font-size:14px;">ESTUDIO MATRIZ PRO 2.0</strong><div style="font-size:11px; color:var(--text-muted);" id="statusConexion">Listo</div></div>
+    </div>
+    <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+      <select id="modoOperacion" onchange="cambiarModoOperacion(this)"><option value="automatico">🤖 MODO AUTOMÁTICO (24/7)</option><option value="manual">🎛️ MODO MANUAL</option></select>
+      <select id="modoDuracion"><option value="cortos">⚡ Videos Cortos (2-5 min)</option><option value="largos">🎬 Videos Largos (Indefinido)</option></select>
+      <select id="formatoPantalla" onchange="guardarConfiguracion(this)"><option value="16:9">📺 TV (16:9)</option><option value="9:16">📱 TikTok (9:16)</option></select>
+      <button class="btn-sm btn-success" id="btnBucle" onclick="toggleBucleInfinito(this)"><i class="fas fa-infinity"></i> Bucle: ON</button>
+      <button class="btn-sm" id="btnCandado" onclick="toggleCandadoEmision(this)"><i class="fas fa-lock-open"></i> Libre</button>
+      <button class="btn-sm" onclick="alternarTema(this)"><i class="fas fa-palette"></i> Tema</button>
+      <button class="btn-sm btn-danger" onclick="toggleCorteNegro(this)"><i class="fas fa-eye-slash"></i> Negro</button>
+      <button class="btn-sm btn-success" onclick="recargarEstado(false, this)"><i class="fas fa-sync"></i> Sincronizar</button>
+    </div>
+  </header>
+  <section class="monitors-grid">
+    <div class="monitor-card">
+      <div class="monitor-header">
+        <span style="color:#10b981;"><i class="fas fa-desktop"></i> MONITOR 1: INTERNO / PREVIO</span>
+        <button class="btn-sm btn-success" onclick="enviarPrevioAlAire(this)"><i class="fas fa-arrow-right"></i> ENVIAR AL AIRE >></button>
+      </div>
+      <div class="screen-wrapper" id="previewWrapper">
+        <div id="previewMediaContainer" style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; color:#64748b;"></div>
+      </div>
+      <div class="monitor-controls">
+        <button class="btn-sm btn-success" onclick="controlMonitorPrevio('play', this)"><i class="fas fa-play"></i> Play</button>
+        <button class="btn-sm btn-warn" onclick="controlMonitorPrevio('pause', this)"><i class="fas fa-pause"></i> Pausa</button>
+        <button class="btn-sm btn-danger" onclick="controlMonitorPrevio('stop', this)"><i class="fas fa-stop"></i> Stop (Logo)</button>
+        <button class="btn-sm" onclick="enviarPrevioAlAire(this)"><i class="fas fa-share-square"></i> Pasar a Aire</button>
+      </div>
+    </div>
+    
+    <div class="monitor-card">
+      <div class="monitor-header">
+        <span style="color:#ef4444;"><i class="fas fa-satellite"></i> MONITOR 2: SALIDA AL AIRE</span>
+        <span id="relojVivo" style="color:#38bdf8; font-weight:900;">00:00:00</span>
+      </div>
+      <div class="screen-wrapper" id="programWrapper">
+        <img id="pgmLogo" class="tv-logo" src="" style="display:none;">
+        <img id="pgmLogoGrande" class="tv-logo-grande" src="" style="display:none;">
+        <div id="pgmMaintOverlay" class="maint-overlay" style="display:none;"><i class="fas fa-tools fa-2x" style="color:#f59e0b; margin-bottom:10px;"></i><div id="pgmMaintText"></div></div>
+        <div id="programMediaContainer" style="width:100%; height:100%; display:flex; align-items:center; justify-content:center;"></div>
+        <div class="lower-third" id="pgmLowerThird">
+          <div class="lt-top" id="ltHeader" style="background:#dc2626; color:#fff;"><span id="ltPrograma">NOTICIERO CENTRAL</span><span id="ltReportero">EN VIVO</span></div>
+          <div class="lt-bottom" id="ltTitular">BIENVENIDOS A NUESTRA SEÑAL OFICIAL</div>
+        </div>
+        <div class="ticker-bar" id="pgmTickerBar" style="background:#0f172a; color:#ffffff;"><div class="ticker-text" id="pgmTickerText">Cargando titulares...</div></div>
+      </div>
+      <div class="monitor-controls">
+        <button class="btn-sm btn-success" onclick="controlMonitorAire('play', this)"><i class="fas fa-play"></i> Play</button>
+        <button class="btn-sm btn-warn" onclick="controlMonitorAire('pause', this)"><i class="fas fa-pause"></i> Pausa</button>
+        <button class="btn-sm btn-danger" onclick="controlMonitorAire('stop', this)"><i class="fas fa-stop"></i> Stop</button>
+        <button class="btn-sm" onclick="reproducirSiguiente(this)"><i class="fas fa-step-forward"></i> Transmisión en Avance</button>
+      </div>
+    </div>
+  </section>
+  <section class="timeline-section">
+    <div class="timeline-header">
+      <div><strong><i class="fas fa-stopwatch"></i> LÍNEA DE TIEMPO REAL</strong> <span style="color:#38bdf8; margin-left:8px; font-weight:800;" id="infoClipActual">En espera...</span></div>
+      <div>Restante clip: <span style="color:#f59e0b; font-weight:800;" id="tiempoRestanteClip">00:00</span> | Total: <span style="color:#38bdf8; font-weight:700;" id="tiempoTranscurridoTotal">00:00</span> / <span style="color:#10b981; font-weight:700;" id="tiempoTotalSumado">00:00</span></div>
+    </div>
+    <div class="master-track" id="masterTrack"><div id="masterNeedle"><i class="fas fa-caret-down needle-head"></i></div></div>
+    <div class="track-legend">
+      <div class="legend-item"><span class="legend-dot" style="background:#ef4444;"></span> 1. AL AIRE (TRANSMITIENDO)</div>
+      <div class="legend-item"><span class="legend-dot" style="background:#10b981;"></span> 2. EN ESPERA (PREVIO / SIGUIENTE)</div>
+      <div class="legend-item"><span class="legend-dot" style="background:#f97316;"></span> 3. NOTICIA EN VIVO / EMERGENCIA</div>
+    </div>
+  </section>
+  <section class="workspace-grid">
+    <div>
+      <div class="control-box">
+        <h3><i class="fas fa-cloud-upload-alt"></i> Subir Media (Máx 50 MB)</h3>
+        <div class="upload-3d-zone" onclick="document.getElementById('fileInputMedia').click()">
+          <i class="fas fa-film fa-2x" style="color:#38bdf8; margin-bottom:6px;"></i>
+          <strong style="display:block; font-size:13px; color:#fff;">SUBIR VIDEO MP4 O IMAGEN</strong>
+          <span style="font-size:11px; color:#38bdf8; font-weight:700;">LÍMITE: 50 MB | CORTOS HASTA 5 MIN</span>
+          <input type="file" id="fileInputMedia" accept="video/mp4,image/png,image/jpeg" style="display:none;" onchange="procesarSubidaMedia(this)">
+        </div>
+        <div style="margin-top:10px; border-top:1px solid var(--border); padding-top:8px;">
+          <label style="font-size:11px; color:var(--text-muted);"><i class="fab fa-youtube" style="color:#ef4444;"></i> Pegar Enlace de YouTube:</label>
+          <div style="display:flex; gap:6px; margin-top:4px;">
+            <input type="text" id="youtubeUrlInput" placeholder="https://youtube.com...">
+            <input type="number" id="youtubeDuracion" value="60" style="width:60px;" title="Segundos">
+            <button class="btn-sm btn-success" onclick="agregarEnlaceYoutube(this)"><i class="fas fa-plus"></i></button>
+          </div>
+        </div>
+      </div>
+      
+        <div class="control-box">
+        <h3><i class="fas fa-image"></i> Logotipos (Esquina y Grande)</h3>
+        <div class="switch-row"><span><i class="fas fa-eye" style="color:#38bdf8;"></i> Logo Esquina (Mosca)</span><label class="toggle-switch"><input type="checkbox" id="chkMostrarLogo" checked onchange="guardarConfiguracion(this)"><span class="slider"></span></label></div>
+        <div class="form-row"><button class="btn-sm" style="width:100%;" onclick="document.getElementById('fileInputLogo').click()"><i class="fas fa-upload"></i> Subir Logo Esquina PNG/JPG</button><input type="file" id="fileInputLogo" accept="image/png,image/jpeg" style="display:none;" onchange="subirLogoCanal(this, 'logo')"></div>
+        <div class="switch-row"><span><i class="fas fa-expand" style="color:#f59e0b;"></i> Logo Grande en Pantalla</span><label class="toggle-switch"><input type="checkbox" id="chkMostrarLogoGrande" onchange="guardarConfiguracion(this)"><span class="slider"></span></label></div>
+        <div class="form-row"><button class="btn-sm btn-warn" style="width:100%;" onclick="document.getElementById('fileInputLogoGrande').click()"><i class="fas fa-upload"></i> Subir Logo Grande Central</button><input type="file" id="fileInputLogoGrande" accept="image/png,image/jpeg" style="display:none;" onchange="subirLogoCanal(this, 'logo_grande')"></div>
+        <div class="form-row"><label>Efecto Logotipo:</label><select id="logoEfecto" onchange="guardarConfiguracion(this)"><option value="none">Estático Profesional</option><option value="logo-pulse">Latido Suave</option><option value="logo-spin">Rotación 3D</option></select></div>
+      </div>
+      <div class="control-box">
+        <h3><i class="fas fa-broadcast-tower"></i> Audio Logo (Zeno Radio) y Aviso</h3>
+        <div class="form-row"><label>URL Streaming Zeno Radio:</label><input type="text" id="inpZenoUrl" placeholder="https://zeno.fm..."></div>
+        <div style="display:flex; gap:6px; margin-bottom:10px;">
+          <button class="btn-sm" id="btnZenoActivar" style="flex:1;" onclick="controlZenoRadio('activar', this)"><i class="fas fa-plug"></i> Activar</button>
+          <button class="btn-sm btn-success" id="btnZenoPlay" style="flex:1;" onclick="controlZenoRadio('play', this)"><i class="fas fa-play"></i> Play</button>
+          <button class="btn-sm btn-danger" id="btnZenoStop" style="flex:1;" onclick="controlZenoRadio('stop', this)"><i class="fas fa-stop"></i> Stop</button>
+        </div>
+        <div class="switch-row"><span><i class="fas fa-tools" style="color:#f59e0b;"></i> Mensaje Mantenimiento Al Aire</span><label class="toggle-switch"><input type="checkbox" id="chkMostrarMaint" onchange="guardarConfiguracion(this)"><span class="slider"></span></label></div>
+        <div class="form-row"><textarea id="inpMaintTexto" rows="2" placeholder="Escribe aviso de emergencia o mantenimiento..."></textarea></div>
+      </div>
+      <div class="control-box">
+        <h3><i class="fas fa-video"></i> Cámara en Vivo (PC / Teléfono)</h3>
+        <div class="switch-row"><span><i class="fas fa-circle" style="color:#ef4444;"></i> Cámara al Aire (2x Split)</span><label class="toggle-switch"><input type="checkbox" id="chkCamaraAire" onchange="toggleCamaraAlAire(this)"><span class="slider"></span></label></div>
+        <div class="form-row"><input type="text" id="inpCamaraUrl" placeholder="URL Stream Cámara (VDO.Ninja / OBS) o Local"></div>
+        <div style="display:flex; gap:6px;">
+          <button class="btn-sm btn-success" style="flex:1;" onclick="iniciarCamaraLocal(this)"><i class="fas fa-camera"></i> Probar Interno</button>
+          <button class="btn-sm" onclick="cambiarCamaraFacing(this)"><i class="fas fa-sync-alt"></i> Frontal/Trasera</button>
+          <button class="btn-sm btn-danger" onclick="detenerCamaraLocal(this)"><i class="fas fa-video-slash"></i> Apagar</button>
+        </div>
+      </div>
+      <div class="control-box">
+        <h3><i class="fas fa-newspaper"></i> Títulos, Cintillo y Audio</h3>
+        <div class="switch-row"><span>Mostrar Títulos y Reportero</span><label class="toggle-switch"><input type="checkbox" id="chkMostrarNoticia" checked onchange="guardarConfiguracion(this)"><span class="slider"></span></label></div>
+        <div class="switch-row"><span>Mostrar Cintillo Deslizante</span><label class="toggle-switch"><input type="checkbox" id="chkMostrarTicker" checked onchange="guardarConfiguracion(this)"><span class="slider"></span></label></div>
+        <div class="form-row"><label>Noticiero / Programa:</label><input type="text" id="inpPrograma" value="NOTICIERO CENTRAL"></div>
+        <div class="form-row"><label>Reportero:</label><input type="text" id="inpReportero" value="EN VIVO"></div>
+        <div class="form-row"><label>Titular:</label><input type="text" id="inpTitular" value="ÚLTIMO MINUTO: REPORTE EN VIVO"></div>
+        <div class="form-row"><label>Color Barra:</label><select id="inpColorNoticia"><option value="#dc2626">Rojo Última Hora</option><option value="#1d4ed8">Azul Informativo</option><option value="#047857">Verde Económico</option><option value="#0f172a">Negro Ejecutivo</option></select></div>
+        <div class="form-row"><label>Cintillo:</label><input type="text" id="inpTickerTexto" value="BIENVENIDOS A NUESTRA SEÑAL OFICIAL..."></div>
+        <div class="form-row" style="display:flex; gap:8px;">
+          <div style="flex:1;"><label>Velocidad:</label><input type="number" id="inpTickerVel" value="20" min="5" max="60"></div>
+          <div style="flex:1;"><label>Fondo:</label><select id="inpTickerColor"><option value="#0f172a">Azul Oscuro</option><option value="#b91c1c">Rojo Alerta</option></select></div>
+        </div>
+        <div class="form-row"><button class="btn-sm" id="btnMic" style="width:100%;" onclick="toggleMicrofono(this)"><i class="fas fa-microphone"></i> Micrófono en Vivo</button></div>
+        <div class="form-row"><label>Volumen: <span id="volLabel">100%</span></label><input type="range" min="0" max="1" step="0.05" value="1" style="width:100%;" oninput="cambiarVolumenMaestro(this.value)"></div>
+        <button class="btn-primary" onclick="guardarConfiguracion(this)"><i class="fas fa-sync-alt"></i> Actualizar Pantalla</button>
+      </div>
+    </div>
+    <div class="control-box">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:6px;">
+        <h3 style="margin:0; border:none;"><i class="fas fa-th-large"></i> Parrilla (Switches Individuales | 2 activos = Pantalla Dividida)</h3>
+        <div style="display:flex; flex-wrap:wrap; gap:5px;">
+          <button class="btn-sm" onclick="enviarSeleccionadoAPrevio(this)"><i class="fas fa-eye"></i> Enviar a Visor Previo</button>
+          <button class="btn-sm btn-success" id="btnAutoContinuo" onclick="toggleTransmisionContinua(this)"><i class="fas fa-play-circle"></i> Transmisión Continua</button>
+          <button class="btn-sm btn-warn" id="btnEmergencia" onclick="toggleEmergenciaEnVivo(this)"><i class="fas fa-exclamation-triangle"></i> Emergencia en Vivo</button>
+          <button class="btn-sm" onclick="reiniciarHistorialEmitidos(this)"><i class="fas fa-history"></i> Limpiar Vistos</button>
+        </div>
+      </div>
+      <div class="playlist-grid" id="playlistGrid"></div>
+    </div>
+  </section>
+      
+  <div id="contextMenu" class="ctx-menu-pro">
+    <div class="ctx-item" onclick="ejecutarAccionCtx('reproducir_ahora')"><i class="fas fa-play" style="color:#10b981;"></i> Reproducir Al Aire Ahora</div>
+    <div class="ctx-item" onclick="ejecutarAccionCtx('enviar_previo')"><i class="fas fa-desktop" style="color:#38bdf8;"></i> Enviar a Visor Previo</div>
+    <div class="ctx-item" onclick="ejecutarAccionCtx('renombrar')"><i class="fas fa-edit" style="color:#f59e0b;"></i> Cambiar Nombre (Mostrar en TV)</div>
+    <div class="ctx-item" onclick="ejecutarAccionCtx('emergencia')"><i class="fas fa-bolt" style="color:#f97316;"></i> Marcar Noticia de Emergencia</div>
+    <div class="ctx-divider"></div>
+    <div class="ctx-item" onclick="ejecutarAccionCtx('velocidad', 0.5)"><i class="fas fa-tachometer-alt"></i> Cámara Lenta (0.5x)</div>
+    <div class="ctx-item" onclick="ejecutarAccionCtx('velocidad', 1.0)"><i class="fas fa-play-circle"></i> Normal (1x)</div>
+    <div class="ctx-item" onclick="ejecutarAccionCtx('velocidad', 1.75)"><i class="fas fa-forward"></i> Cámara Rápida (1.75x)</div>
+    <div class="ctx-divider"></div>
+    <div class="ctx-item" onclick="ejecutarAccionCtx('filtro', 'none')"><i class="fas fa-adjust"></i> Color Normal</div>
+    <div class="ctx-item" onclick="ejecutarAccionCtx('filtro', 'filter-verde')"><i class="fas fa-circle" style="color:#22c55e;"></i> Color Verde</div>
+    <div class="ctx-item" onclick="ejecutarAccionCtx('filtro', 'filter-azul')"><i class="fas fa-circle" style="color:#3b82f6;"></i> Color Azul</div>
+    <div class="ctx-item" onclick="ejecutarAccionCtx('filtro', 'filter-mono')"><i class="fas fa-circle" style="color:#94a3b8;"></i> Monocromático</div>
+    <div class="ctx-divider"></div>
+    <div class="ctx-item" style="color:#ef4444; font-weight:700;" onclick="ejecutarAccionCtx('eliminar')"><i class="fas fa-trash-alt"></i> Eliminar de Parrilla</div>
+  </div>
+  <audio id="zenoAudioLocal" crossorigin="anonymous"></audio>
+  <script>
+    const GS_HOST = ["script", "google", "com"].join(".");
+    const URL_APPS_SCRIPT_1 = ["https:/", GS_HOST, "macros/s/AKfycbw6HzPO9mZzH-SSNh0SoEuj0B8_cOq4d20NGDZEHSEx_iO4_q09iXVaG71aYk5rTR2Z/exec"].join("/");
+    const URL_APPS_SCRIPT_2 = ["https:/", GS_HOST, "macros/s/AKfycbzcRE5zogKLj8DYNQtbmChBP0a9fJHZr5WEJM_kqLrt5Vr7r6hMImMUFN-QtiBeF2efJQ/exec"].join("/");
+
+    let estadoGlobal = { config: {}, playlist: [] }, indiceActual = 0, clipSeleccionadoCtx = null;
+    let clipEnPrevio = null, clipSeleccionadoGrid = null, micStream = null, camStream = null;
+    let facingModeCam = "user", candadoBloqueado = false, timerAutoAvance = null;
+    let inicioClipMs = Date.now(), uiInicializadaDesdeServidor = false;
+    let ultimoRenderPrevioKey = "", ultimoRenderAireKey = "";
+
+    function verificarPin() {
+      const inp = document.getElementById("pinInput");
+      if (inp && inp.value.trim() === "12345") {
+        document.getElementById("lockScreen").style.display = "none";
+        iniciarEstudio();
+      } else {
+        document.getElementById("pinError").style.display = "block";
+      }
+    }
+
+    function marcarBoton(btn) {
+      if (!btn) return;
+      document.querySelectorAll(".btn-clicked").forEach(b => b.classList.remove("btn-clicked"));
+      btn.classList.add("btn-clicked");
+    }
+
+    function mostrarToast(msg, tipo = "info") {
+      const t = document.getElementById("netToast");
+      t.innerText = msg;
+      t.style.borderColor = tipo === "err" ? "#ef4444" : (tipo === "warn" ? "#f59e0b" : "#10b981");
+      t.style.display = "block";
+      clearTimeout(t._tm);
+      t._tm = setTimeout(() => { t.style.display = "none"; }, 3500);
+    }
+    
+       function fusionarEstados(d2, d1) {
+      if (!d1 || !d1.playlist) return d2;
+      const ids2 = new Set((d2.playlist || []).map(x => x.id));
+      const extras1 = (d1.playlist || []).filter(x => !ids2.has(x.id));
+      return { exito: true, config: d2.config || d1.config, playlist: [...(d2.playlist || []), ...extras1] };
+    }
+
+    async function enviarPeticion(payload, btn = null) {
+      marcarBoton(btn);
+      if (!navigator.onLine) { mostrarToast("⚠️ Espere un momento, no hay internet", "err"); return estadoGlobal; }
+      const avisoLento = setTimeout(() => mostrarToast("⏳ Subiendo archivo, espere...", "warn"), 3500);
+      const urls = payload.accion === "subirArchivo"
+        ? [URL_APPS_SCRIPT_2]
+        : [URL_APPS_SCRIPT_2, URL_APPS_SCRIPT_1].filter(u => u && u.startsWith("http"));
+      try {
+        const opts = { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(payload) };
+        const resps = await Promise.allSettled(urls.map(u => fetch(u, opts).then(r => r.json())));
+        clearTimeout(avisoLento);
+        const ok2 = resps[0] && resps[0].status === "fulfilled" && resps[0].value.exito;
+        const ok1 = resps[1] && resps[1].status === "fulfilled" && resps[1].value.exito;
+        if (ok2) estadoGlobal = fusionarEstados(resps[0].value, ok1 ? resps[1].value : null);
+        else if (ok1) estadoGlobal = resps[1].value;
+        mostrarToast("✅ Listo y sincronizado", "ok");
+        return estadoGlobal;
+      } catch (e) {
+        clearTimeout(avisoLento);
+        mostrarToast("⚠️ Error de red, reintente", "err");
+        return estadoGlobal;
+      }
+    }
+
+    function iniciarEstudio() {
+      restaurarMemoriaLocal();
+      recargarEstado(true);
+      setInterval(() => { document.getElementById("relojVivo").innerText = new Date().toLocaleTimeString("es-VE"); }, 1000);
+      setInterval(actualizarAgujaMaestra, 250);
+    }
+
+    async function recargarEstado(iniciarPlay = false, btn = null) {
+      marcarBoton(btn);
+      if (!navigator.onLine) { mostrarToast("⚠️ Espere un momento, no hay internet", "err"); return; }
+      try {
+        const urls = [URL_APPS_SCRIPT_2, URL_APPS_SCRIPT_1].filter(u => u && u.startsWith("http"));
+        const resps = await Promise.allSettled(urls.map(u => fetch(u, { cache: "no-store" }).then(r => r.json())));
+        const d2 = resps[0] && resps[0].status === "fulfilled" ? resps[0].value : null;
+        const d1 = resps[1] && resps[1].status === "fulfilled" ? resps[1].value : null;
+        if (d2 && d2.exito) estadoGlobal = fusionarEstados(d2, d1);
+        else if (d1 && d1.exito) estadoGlobal = d1;
+        document.getElementById("statusConexion").innerText = "● Conectado Dual (Apps Script 1 + 2)";
+        aplicarConfigDesdeServidor(estadoGlobal.config || {});
+        sincronizarUI();
+        if (iniciarPlay && estadoGlobal.playlist.length && !estadoGlobal.playlist.some(c => c.alAire)) {
+          reproducirClipEnIndice(0, false);
+        }
+      } catch (e) { document.getElementById("statusConexion").innerText = "❌ Sin conexión"; }
+    }
+    
+       function aplicarConfigDesdeServidor(cfg) {
+      if (uiInicializadaDesdeServidor || !cfg || !Object.keys(cfg).length) return;
+      uiInicializadaDesdeServidor = true;
+      if (cfg.programa) document.getElementById("inpPrograma").value = cfg.programa;
+      if (cfg.reportero) document.getElementById("inpReportero").value = cfg.reportero;
+      if (cfg.titular) document.getElementById("inpTitular").value = cfg.titular;
+      if (cfg.colorNoticia) document.getElementById("inpColorNoticia").value = cfg.colorNoticia;
+      if (cfg.tickerTexto) document.getElementById("inpTickerTexto").value = cfg.tickerTexto;
+      if (cfg.tickerVelocidad) document.getElementById("inpTickerVel").value = cfg.tickerVelocidad;
+      if (cfg.tickerColorFondo) document.getElementById("inpTickerColor").value = cfg.tickerColorFondo;
+      if (cfg.formato) document.getElementById("formatoPantalla").value = cfg.formato;
+      if (cfg.logoEfecto) document.getElementById("logoEfecto").value = cfg.logoEfecto;
+      if (cfg.modoOperacion) document.getElementById("modoOperacion").value = cfg.modoOperacion;
+      if (cfg.zenoUrl) document.getElementById("inpZenoUrl").value = cfg.zenoUrl;
+      if (cfg.mensajeMantenimiento) document.getElementById("inpMaintTexto").value = cfg.mensajeMantenimiento;
+      if (cfg.mostrarLogo !== undefined) document.getElementById("chkMostrarLogo").checked = String(cfg.mostrarLogo) === "true";
+      if (cfg.mostrarLogoGrande !== undefined) document.getElementById("chkMostrarLogoGrande").checked = String(cfg.mostrarLogoGrande) === "true";
+      if (cfg.mostrarNoticia !== undefined) document.getElementById("chkMostrarNoticia").checked = String(cfg.mostrarNoticia) === "true";
+      if (cfg.mostrarTicker !== undefined) document.getElementById("chkMostrarTicker").checked = String(cfg.mostrarTicker) === "true";
+      if (cfg.mostrarMantenimiento !== undefined) document.getElementById("chkMostrarMaint").checked = String(cfg.mostrarMantenimiento) === "true";
+    }
+
+    function extraerIdDrive(url) {
+      if (!url) return null;
+      if (url.includes("/d/")) return url.split("/d/")[1].split("/")[0].split("?")[0];
+      if (url.includes("id=")) return url.split("id=")[1].split("&")[0];
+      return null;
+    }
+
+    function urlFotoDriveHD(url) {
+      const id = extraerIdDrive(url);
+      const hostImg = ["lh3", "googleusercontent", "com"].join(".");
+      return id ? (["https:/", hostImg, "d", id].join("/")) : url;
+    }
+
+    function generarHTMLReproductor(c, esPrevio) {
+      document.getElementById("programMediaContainer").style.opacity = "1";
+      if (!c) {
+        const lg = urlFotoDriveHD(estadoGlobal.config.logoUrl);
+        return lg ? `<img src="${lg}" style="max-width:45%; max-height:45%; object-fit:contain;">` : `<span style="color:#64748b;">EN ESPERA / LOGO</span>`;
+      }
+      const fl = `${c.filtro || ""} ${estadoGlobal.config.filtroGlobal || ""}`.trim();
+      const fileId = extraerIdDrive(c.url);
+      const esFoto = c.tipo === "imagen" || /\.(jpg|jpeg|png|webp|gif)$/i.test(c.titulo || "");
+      if (esFoto) return `<img src="${urlFotoDriveHD(c.url)}" class="media-proj ${fl}" style="width:100%; height:100%; object-fit:contain;">`;
+      if (c.tipo === "youtube") {
+        const ytId = c.url.includes("v=") ? c.url.split("v=")[1].split("&")[0] : c.url.split("/").pop();
+        const ytHost = ["www", "youtube", "com"].join(".");
+        const ytSrc = ["https:/", ytHost, "embed", ytId].join("/") + "?autoplay=1&mute=" + (esPrevio ? 1 : 0) + "&rel=0";
+        return `<iframe src="${ytSrc}" class="${fl}" style="width:100%; height:100%; border:none;" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
+      }
+      if (fileId || c.tipo === "video_drive") {
+        const drvHost = ["drive", "google", "com"].join(".");
+        const driveUrl = fileId ? (["https:/", drvHost, "file/d", fileId + '/preview'].join("/")) : c.url;
+        return `<iframe src="${driveUrl}" class="drive-clean ${fl}" allow="autoplay; fullscreen" allowfullscreen></iframe>`;
+      }
+      return `<video src="${c.url}" class="${fl}" style="width:100%; height:100%;" controls autoplay ${esPrevio ? "muted" : ""} playsinline></video>`;
+    }
+    
+       function forzarPlaySeguro(contenedor) {
+      contenedor.querySelectorAll("video").forEach(v => { v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); });
+    }
+    function renderizarMonitorPrevio(forzar = false) {
+      if (camStream) return;
+      const key = clipEnPrevio ? `${clipEnPrevio.id}_${clipEnPrevio.filtro}_${estadoGlobal.config.filtroGlobal || ""}` : `LOGO_${estadoGlobal.config.logoUrl || ""}`;
+      if (!forzar && key === ultimoRenderPrevioKey) return;
+      ultimoRenderPrevioKey = key; const cont = document.getElementById("previewMediaContainer");
+      cont.innerHTML = generarHTMLReproductor(clipEnPrevio, true); forzarPlaySeguro(cont);
+    }
+    function renderizarMonitorAire(forzar = false) {
+      const cont = document.getElementById("programMediaContainer"), activos = (estadoGlobal.playlist || []).filter(c => c.alAire);
+      const key = activos.length ? activos.map(c => `${c.id}_${c.filtro}_${c.velocidad}`).join("|") + `_${estadoGlobal.config.filtroGlobal || ""}` : `LOGO_${estadoGlobal.config.logoUrl || ""}`;
+      if (!forzar && key === ultimoRenderAireKey) return;
+      ultimoRenderAireKey = key;
+      if (activos.length >= 2) cont.innerHTML = `<div class="split-2x"><div class="split-slot">${generarHTMLReproductor(activos[0], false)}</div><div class="split-slot">${generarHTMLReproductor(activos[1], false)}</div></div>`;
+      else if (activos.length === 1) cont.innerHTML = generarHTMLReproductor(activos[0], false);
+      else cont.innerHTML = generarHTMLReproductor(null, false);
+      cont.querySelectorAll("video").forEach((v, idx) => { if (activos[idx]) v.playbackRate = activos[idx].velocidad || 1.0; }); forzarPlaySeguro(cont);
+    }
+    function procesarSubidaMedia(input) {
+      const file = input.files[0]; if (!file) return;
+      if (file.size > 50 * 1024 * 1024) { mostrarToast("⚠️ Máximo 50 MB permitidos", "err"); input.value = ""; return; }
+      if (file.type.startsWith("video/")) {
+        const v = document.createElement("video"); v.preload = "metadata";
+        v.onloadedmetadata = () => { window.URL.revokeObjectURL(v.src); const dur = Math.round(v.duration) || 30; if (document.getElementById("modoDuracion").value === "cortos" && dur > 300) { mostrarToast("⚠️ Modo Cortos: máximo 5 minutos (300s)", "err"); return; } ejecutarSubidaDrive(file, "video", dur); }; v.src = URL.createObjectURL(file);
+      } else { ejecutarSubidaDrive(file, "imagen", 15); }
+    }
+    function subirLogoCanal(input, cat) { if (input.files[0]) ejecutarSubidaDrive(input.files[0], cat, 0); }
+    function ejecutarSubidaDrive(file, cat, dur) {
+      const box = document.getElementById("uploadProgressBox"), fill = document.getElementById("progFill"), pct = document.getElementById("progPercent"), tm = document.getElementById("progTime");
+      document.getElementById("progTitle").innerText = "SUBIENDO: " + file.name; box.style.display = "flex"; fill.style.width = "8%"; pct.innerText = "8%";
+      let seg = 0, prog = 8; const timer = setInterval(() => { seg++; tm.innerText = formatearTiempo(seg); if (prog < 92) { prog += Math.max(1, Math.round((95 - prog) / 6)); fill.style.width = prog + "%"; pct.innerText = prog + "%"; } }, 500);
+      const reader = new FileReader(); reader.onload = async e => { estadoGlobal = await enviarPeticion({ accion: "subirArchivo", base64Data: e.target.result, nombreArchivo: file.name, mimeType: file.type, tipoCategoria: cat, duracionSeg: dur }); fill.style.width = "100%"; pct.innerText = "100%"; sincronizarUI(); setTimeout(() => { clearInterval(timer); box.style.display = "none"; }, 450); }; reader.readAsDataURL(file);
+    }
+    function sincronizarUI() {
+      const cfg = estadoGlobal.config || {}, logo = document.getElementById("pgmLogo"), logoG = document.getElementById("pgmLogoGrande");
+      const mLogo = document.getElementById("chkMostrarLogo").checked, mLogoG = document.getElementById("chkMostrarLogoGrande").checked;
+      const srcLogo = urlFotoDriveHD(cfg.logoUrl), srcLogoG = urlFotoDriveHD(cfg.logoGrandeUrl);
+      logo.style.display = (srcLogo && mLogo) ? "block" : "none"; if (srcLogo) { logo.src = srcLogo; logo.className = "tv-logo " + (cfg.logoEfecto || ""); }
+      logoG.style.display = (srcLogoG && mLogoG) ? "block" : "none"; if (srcLogoG) { logoG.src = srcLogoG; logoG.className = "tv-logo-grande " + (cfg.logoEfecto || ""); }
+      const mMaint = document.getElementById("chkMostrarMaint").checked; document.getElementById("pgmMaintOverlay").style.display = mMaint ? "flex" : "none";
+      document.getElementById("pgmMaintText").innerText = document.getElementById("inpMaintTexto").value || cfg.mensajeMantenimiento || "";
+      document.getElementById("pgmLowerThird").style.display = document.getElementById("chkMostrarNoticia").checked ? "block" : "none";
+      document.getElementById("pgmTickerBar").style.display = document.getElementById("chkMostrarTicker").checked ? "flex" : "none";
+      document.getElementById("ltPrograma").innerText = document.getElementById("inpPrograma").value; document.getElementById("ltReportero").innerText = document.getElementById("inpReportero").value;
+      document.getElementById("ltTitular").innerText = document.getElementById("inpTitular").value; document.getElementById("ltHeader").style.background = document.getElementById("inpColorNoticia").value;
+      const tk = document.getElementById("pgmTickerText"); tk.innerText = document.getElementById("inpTickerTexto").value; tk.style.animationDuration = (document.getElementById("inpTickerVel").value || 20) + "s";
+      document.getElementById("pgmTickerBar").style.background = document.getElementById("inpTickerColor").value;
+      const esTk = document.getElementById("formatoPantalla").value === "9:16"; document.getElementById("programWrapper").classList.toggle("tiktok-mode", esTk); document.getElementById("previewWrapper").classList.toggle("tiktok-mode", esTk);
+      dibujarParrillaYMonitores();
+    }
+    
+       function dibujarParrillaYMonitores() {
+      const grid = document.getElementById("playlistGrid"); grid.innerHTML = ""; let tot = 0;
+      (estadoGlobal.playlist || []).forEach((c) => {
+        tot += c.duracion; const esPrev = clipEnPrevio && clipEnPrevio.id === c.id;
+        const cls = "clip-card" + (c.alAire ? " state-air" : "") + (esPrev && !c.alAire ? " state-prev" : "") + (c.emergencia ? " state-emerg" : "");
+        const card = document.createElement("div"); card.className = cls;
+        card.onclick = () => { if (candadoBloqueado) return mostrarToast("🔒 Candado activo", "warn"); clipSeleccionadoGrid = c; clipEnPrevio = c; renderizarMonitorPrevio(true); sincronizarUI(); };
+        const thSrc = c.thumb ? urlFotoDriveHD(c.thumb) : (extraerIdDrive(c.url) ? urlFotoDriveHD(c.url) : "");
+        const thumbHtml = thSrc ? `<img src="${thSrc}" onerror="this.outerHTML='<i class=\\'fas fa-video\\'></i>'">` : `<i class="fas fa-film"></i>`;
+        card.innerHTML = `<div class="clip-thumb ${c.filtro}">${thumbHtml}${c.emitido ? '<span class="badge-played">EMITIDO</span>' : ''}<button class="btn-del-card" onclick="event.stopPropagation(); borrarClipRapido('${c.id}', this)"><i class="fas fa-trash"></i></button><span class="clip-duration-badge">${formatearTiempo(c.duracion)}</span></div><div class="clip-info"><div class="clip-title" title="${c.titulo}">${c.titulo}</div><div class="clip-switch-bar" onclick="event.stopPropagation()"><span style="color:${c.alAire ? '#ef4444' : '#94a3b8'}">${c.alAire ? '🔴 AL AIRE' : '⚪ INTERNO'}</span><label class="toggle-switch"><input type="checkbox" ${c.alAire ? 'checked' : ''} onchange="toggleSwitchClip('${c.id}', this.checked)"><span class="slider"></span></label></div></div>`;
+        grid.appendChild(card);
+      });
+      document.getElementById("tiempoTotalSumado").innerText = formatearTiempo(tot); construirSegmentosTimeline(tot); renderizarMonitorPrevio(); renderizarMonitorAire(); guardarMemoriaLocal();
+    }
+
+    async function toggleSwitchClip(id, estado) {
+      if (candadoBloqueado) return mostrarToast("🔒 Candado de emisión bloqueado", "warn");
+      const activos = (estadoGlobal.playlist || []).filter(x => x.alAire);
+      if (estado && activos.length >= 2) { mostrarToast("⚠️ Máximo 2 pantallas activas a la vez", "warn"); sincronizarUI(); return; }
+      const clip = estadoGlobal.playlist.find(x => x.id === id);
+      if (clip) { clip.alAire = estado; if (estado) { clip.emitido = true; inicioClipMs = Date.now(); document.getElementById("infoClipActual").innerText = "Al aire: " + clip.titulo; } }
+      sincronizarUI(); estadoGlobal = await enviarPeticion({ accion: "accionClip", clipId: id, subAccion: "switch_aire", valorExtra: estado });
+      if (estado && clip) await enviarPeticion({ accion: "actualizarConfig", valores: { videoActualId: id, inicioTimestamp: Date.now(), estadoReproduccion: "play" } }); sincronizarUI();
+    }
+
+    async function enviarPrevioAlAire(btn) { if (!clipEnPrevio) return mostrarToast("⚠️ Selecciona primero un clip en Monitor 1", "warn"); const id = clipEnPrevio.id; clipEnPrevio = null; await toggleSwitchClip(id, true); marcarBoton(btn); }
+    
+        async function reproducirClipEnIndice(idx, enviar = true) {
+      const lista = estadoGlobal.playlist || []; if (!lista.length) return;
+      if (idx >= lista.length) { if (String(estadoGlobal.config.bucleInfinito) !== "false") idx = 0; else return; }
+      indiceActual = idx; const clip = lista[idx]; lista.forEach((c, i) => { c.alAire = (i === idx); if (i === idx) c.emitido = true; });
+      inicioClipMs = Date.now(); document.getElementById("infoClipActual").innerText = "Al aire: " + clip.titulo; sincronizarUI(); clearTimeout(timerAutoAvance);
+      const vidAire = document.querySelector("#programMediaContainer video"); if (vidAire) vidAire.onended = () => reproducirClipEnIndice(idx + 1, true);
+      if (document.getElementById("modoOperacion").value === "automatico") timerAutoAvance = setTimeout(() => reproducirClipEnIndice(idx + 1, true), ((clip.duracion || 30) / (clip.velocidad || 1)) * 1000);
+      if (enviar) { await enviarPeticion({ accion: "accionClip", subAccion: "apagar_todos_switches" }); await enviarPeticion({ accion: "accionClip", clipId: clip.id, subAccion: "switch_aire", valorExtra: true }); await enviarPeticion({ accion: "actualizarConfig", valores: { videoActualId: clip.id, inicioTimestamp: inicioClipMs, estadoReproduccion: "play" } }); }
+    }
+
+    async function toggleEmergenciaEnVivo(btn) {
+      const cfg = estadoGlobal.config || {}, act = String(cfg.emergenciaActiva) === "true";
+      if (!act) { const em = (estadoGlobal.playlist || []).find(c => c.emergencia) || clipEnPrevio; if (!em) return mostrarToast("⚠️ Marca primero un clip como Emergencia o ponlo en Previo", "warn"); const actual = (estadoGlobal.playlist || []).find(c => c.alAire); const seg = actual ? Math.floor((Date.now() - inicioClipMs) / 1000) : 0; estadoGlobal = await enviarPeticion({ accion: "actualizarConfig", valores: { emergenciaActiva: "true", clipPrevioEmergenciaId: actual ? actual.id : "", segundoGuardado: seg } }, btn); await toggleSwitchClip(em.id, true); }
+      else { const prevId = cfg.clipPrevioEmergenciaId; estadoGlobal = await enviarPeticion({ accion: "actualizarConfig", valores: { emergenciaActiva: "false" } }, btn); if (prevId) { const idx = estadoGlobal.playlist.findIndex(c => c.id === prevId); if (idx !== -1) reproducirClipEnIndice(idx, true); } }
+    }
+
+    async function controlZenoRadio(acc, btn) { const url = document.getElementById("inpZenoUrl").value.trim(), aud = document.getElementById("zenoAudioLocal"); if (acc === "activar") { if (!url) return mostrarToast("⚠️ Pega primero el enlace de Zeno Radio", "warn"); estadoGlobal = await enviarPeticion({ accion: "actualizarConfig", valores: { zenoUrl: url, zenoActivo: "true" } }, btn); } else if (acc === "play") { if (url) { aud.src = url; aud.play().catch(() => {}); } estadoGlobal = await enviarPeticion({ accion: "actualizarConfig", valores: { zenoUrl: url, zenoActivo: "true", zenoEstado: "play" } }, btn); } else { aud.pause(); estadoGlobal = await enviarPeticion({ accion: "actualizarConfig", valores: { zenoEstado: "stop" } }, btn); } }
+    async function iniciarCamaraLocal(btn) { marcarBoton(btn); try { if (camStream) camStream.getTracks().forEach(t => t.stop()); camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facingModeCam }, audio: true }); document.getElementById("previewMediaContainer").innerHTML = `<video id="localCamVid" autoplay muted playsinline style="width:100%;height:100%;object-fit:cover;"></video>`; document.getElementById("localCamVid").srcObject = camStream; mostrarToast("📷 Cámara en vivo activa en Monitor 1", "ok"); } catch (e) { mostrarToast("⚠️ No se pudo acceder a la cámara: " + e.message, "err"); } }
+    function cambiarCamaraFacing(btn) { facingModeCam = facingModeCam === "user" ? "environment" : "user"; iniciarCamaraLocal(btn); }
+    function detenerCamaraLocal(btn) { marcarBoton(btn); if (camStream) camStream.getTracks().forEach(t => t.stop()); camStream = null; renderizarMonitorPrevio(true); }
+    async function toggleCamaraAlAire(chk) { estadoGlobal = await enviarPeticion({ accion: "actualizarConfig", valores: { camaraActiva: chk.checked.toString(), camaraUrl: document.getElementById("inpCamaraUrl").value.trim() } }); }
+    function controlMonitorPrevio(acc, btn) { marcarBoton(btn); if (acc === "stop") { clipEnPrevio = null; renderizarMonitorPrevio(true); sincronizarUI(); return; } const v = document.querySelector("#previewMediaContainer video"); if (v) { if (acc === "play") v.play().catch(() => {}); if (acc === "pause") v.pause(); } else if (acc === "play") renderizarMonitorPrevio(true); }
+       async function controlMonitorAire(acc, btn) { marcarBoton(btn); if (acc === "stop") { clearTimeout(timerAutoAvance); (estadoGlobal.playlist || []).forEach(c => c.alAire = false); sincronizarUI(); await enviarPeticion({ accion: "accionClip", subAccion: "apagar_todos_switches" }); await enviarPeticion({ accion: "actualizarConfig", valores: { videoActualId: "", estadoReproduccion: "stop" } }); return; } const v = document.querySelector("#programMediaContainer video"); if (v) { if (acc === "play") v.play().catch(() => {}); if (acc === "pause") v.pause(); } else if (acc === "play") renderizarMonitorAire(true); await enviarPeticion({ accion: "actualizarConfig", valores: { estadoReproduccion: acc } }); }
+    function actualizarAgujaMaestra() { const lista = estadoGlobal.playlist || []; if (!lista.length) return; let tot = 0, prev = 0, idxAire = lista.findIndex(c => c.alAire); if (idxAire === -1) idxAire = indiceActual; lista.forEach((c, i) => { tot += c.duracion; if (i < idxAire) prev += c.duracion; }); const clip = lista[idxAire], v = document.querySelector("#programMediaContainer video"); const trans = (v && !isNaN(v.currentTime) && v.currentTime > 0) ? Math.floor(v.currentTime) : (clip ? Math.min(clip.duracion, Math.floor((Date.now() - inicioClipMs) / 1000)) : 0); const tg = prev + trans, rest = clip ? Math.max(0, clip.duracion - trans) : 0; document.getElementById("tiempoTranscurridoTotal").innerText = formatearTiempo(tg); document.getElementById("tiempoRestanteClip").innerText = formatearTiempo(rest); document.getElementById("masterNeedle").style.left = (tot > 0 ? Math.min(100, (tg / tot) * 100) : 0) + "%"; }
+    function construirSegmentosTimeline(tot) { const tr = document.getElementById("masterTrack"), nd = document.getElementById("masterNeedle"); tr.innerHTML = ""; tr.appendChild(nd); if (tot <= 0) return; (estadoGlobal.playlist || []).forEach((c, i) => { const s = document.createElement("div"); s.className = "track-segment"; s.style.width = ((c.duracion / tot) * 100) + "%"; s.style.background = c.alAire ? "rgba(239,68,68,0.45)" : (i % 2 === 0 ? "rgba(59,130,246,0.25)" : "rgba(16,185,129,0.25)"); s.innerText = c.titulo; tr.appendChild(s); }); }
+    document.addEventListener("contextmenu", e => { const card = e.target.closest(".clip-card"); if (!card) return; e.preventDefault(); const idx = Array.from(document.querySelectorAll(".clip-card")).indexOf(card); if (idx !== -1 && estadoGlobal.playlist[idx]) { clipSeleccionadoCtx = estadoGlobal.playlist[idx]; const m = document.getElementById("contextMenu"); m.style.display = "block"; m.style.left = Math.min(e.clientX, window.innerWidth - 230) + "px"; m.style.top = Math.max(10, Math.min(e.clientY - 80, window.innerHeight - 360)) + "px"; } });
+    document.addEventListener("click", () => { document.getElementById("contextMenu").style.display = "none"; });
+    async function ejecutarAccionCtx(acc, val) { if (!clipSeleccionadoCtx) return; if (acc === "enviar_previo") { clipEnPrevio = clipSeleccionadoCtx; renderizarMonitorPrevio(true); sincronizarUI(); return; } if (acc === "reproducir_ahora") { const idx = estadoGlobal.playlist.findIndex(c => c.id === clipSeleccionadoCtx.id); if (idx !== -1) reproducirClipEnIndice(idx, true); return; } if (acc === "renombrar") { const nuevo = prompt("Nuevo nombre para mostrar en pantalla TV:", clipSeleccionadoCtx.titulo); if (!nuevo) return; val = nuevo; } if (acc === "emergencia") val = !clipSeleccionadoCtx.emergencia; estadoGlobal = await enviarPeticion({ accion: "accionClip", clipId: clipSeleccionadoCtx.id, subAccion: acc, valorExtra: val }); sincronizarUI(); }
+    function enviarSeleccionadoAPrevio(btn) { marcarBoton(btn); if (clipSeleccionadoGrid) { clipEnPrevio = clipSeleccionadoGrid; renderizarMonitorPrevio(true); sincronizarUI(); } }
+    function toggleTransmisionContinua(btn) { marcarBoton(btn); reproducirClipEnIndice(0, true); }
+    async function reiniciarHistorialEmitidos(btn) { estadoGlobal = await enviarPeticion({ accion: "accionClip", subAccion: "limpiar_emitidos" }, btn); sincronizarUI(); }
+    async function borrarClipRapido(id, btn) { estadoGlobal = await enviarPeticion({ accion: "accionClip", clipId: id, subAccion: "eliminar" }, btn); sincronizarUI(); }
+    async function agregarEnlaceYoutube(btn) { const url = document.getElementById("youtubeUrlInput").value.trim(), dur = Number(document.getElementById("youtubeDuracion").value) || 60, m = url.match(/^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|\&v=)([^#\&\?]*).*/); if (!m || m[2].length !== 11) return mostrarToast("⚠️ Enlace YouTube inválido", "err"); estadoGlobal = await enviarPeticion({ accion: "agregarYoutube", titulo: "YouTube: " + m[2], videoId: m[2], duracionSeg: dur }, btn); document.getElementById("youtubeUrlInput").value = ""; sincronizarUI(); }
+    async function cambiarModoOperacion(sel) { await enviarPeticion({ accion: "actualizarConfig", valores: { modoOperacion: sel.value } }, sel); }
+    async function toggleBucleInfinito(btn) { const act = String(estadoGlobal.config.bucleInfinito) !== "false"; btn.innerHTML = `<i class="fas fa-infinity"></i> Bucle: ${!act ? "ON" : "OFF"}`; estadoGlobal = await enviarPeticion({ accion: "actualizarConfig", valores: { bucleInfinito: (!act).toString() } }, btn); }
+    function toggleCandadoEmision(btn) { candadoBloqueado = !candadoBloqueado; btn.innerHTML = candadoBloqueado ? `<i class="fas fa-lock"></i> Bloqueado` : `<i class="fas fa-lock-open"></i> Libre`; btn.classList.toggle("btn-danger", candadoBloqueado); }
+    function alternarTema(btn) { marcarBoton(btn); document.body.classList.toggle("tema-azulado"); guardarMemoriaLocal(); }
+    async function toggleCorteNegro(btn) { const act = String(estadoGlobal.config.corteNegro) === "true"; estadoGlobal = await enviarPeticion({ accion: "actualizarConfig", valores: { corteNegro: (!act).toString() } }, btn); document.getElementById("programMediaContainer").style.opacity = !act ? "0" : "1"; }
+    async function toggleMicrofono(btn) { marcarBoton(btn); if (!micStream) { try { micStream = await navigator.mediaDevices.getUserMedia({ audio: true }); const ctx = new AudioContext(), src = ctx.createMediaStreamSource(micStream), cmp = ctx.createDynamicsCompressor(); src.connect(cmp); cmp.connect(ctx.destination); btn.innerHTML = '<i class="fas fa-microphone-slash"></i> Silenciar Mic'; btn.classList.add("btn-danger"); } catch (e) { mostrarToast("⚠️ Error micrófono: " + e.message, "err"); } } else { micStream.getTracks().forEach(t => t.stop()); micStream = null; btn.innerHTML = '<i class="fas fa-microphone"></i> Micrófono en Vivo'; btn.classList.remove("btn-danger"); } }
+    function cambiarVolumenMaestro(val) { document.getElementById("volLabel").innerText = Math.round(val * 100) + "%"; document.getElementById("zenoAudioLocal").volume = val; document.querySelectorAll("#programMediaContainer video").forEach(v => v.volume = val); }
+    function reproducirSiguiente(btn) { marcarBoton(btn); reproducirClipEnIndice(indiceActual + 1, true); }
+    async function guardarConfiguracion(btn) { guardarMemoriaLocal(); estadoGlobal = await enviarPeticion({ accion: "actualizarConfig", valores: { formato: document.getElementById("formatoPantalla").value, logoEfecto: document.getElementById("logoEfecto").value, mostrarLogo: document.getElementById("chkMostrarLogo").checked.toString(), mostrarLogoGrande: document.getElementById("chkMostrarLogoGrande").checked.toString(), mostrarNoticia: document.getElementById("chkMostrarNoticia").checked.toString(), mostrarTicker: document.getElementById("chkMostrarTicker").checked.toString(), programa: document.getElementById("inpPrograma").value, reportero: document.getElementById("inpReportero").value, titular: document.getElementById("inpTitular").value, colorNoticia: document.getElementById("inpColorNoticia").value, tickerTexto: document.getElementById("inpTickerTexto").value, tickerVelocidad: document.getElementById("inpTickerVel").value, tickerColorFondo: document.getElementById("inpTickerColor").value, mostrarMantenimiento: document.getElementById("chkMostrarMaint").checked.toString(), mensajeMantenimiento: document.getElementById("inpMaintTexto").value }}, btn); sincronizarUI(); }
+    function guardarMemoriaLocal() { localStorage.setItem("MATRIZ_JUANCHO_V2", JSON.stringify({ estadoGlobal })); }
+    function restaurarMemoriaLocal() { try { const d = JSON.parse(localStorage.getItem("MATRIZ_JUANCHO_V2")); if (d && d.estadoGlobal) { estadoGlobal = d.estadoGlobal; sincronizarUI(); } } catch (e) {} }
+    function formatearTiempo(s) { return Math.floor(s / 60).toString().padStart(2, "0") + ":" + Math.floor(s % 60).toString().padStart(2, "0"); }
+    
+    
+    
+    
+    
+    
+    
+        (function activarMemoriaTotalMaster() {
+      const KEY_UI = "MATRIZ_UI_CONTROLES_V2";
+      const idsTexto = ["modoOperacion", "modoDuracion", "formatoPantalla", "logoEfecto", "inpZenoUrl", "inpMaintTexto", "inpCamaraUrl", "inpPrograma", "inpReportero", "inpTitular", "inpColorNoticia", "inpTickerTexto", "inpTickerVel", "inpTickerColor"];
+      const idsCheck = ["chkMostrarLogo", "chkMostrarLogoGrande", "chkMostrarMaint", "chkCamaraAire", "chkMostrarNoticia", "chkMostrarTicker"];
+      function guardarControlesLocal() {
+        const data = { temaAzulado: document.body.classList.contains("tema-azulado"), vals: {}, chks: {} };
+        idsTexto.forEach(id => { const el = document.getElementById(id); if (el) data.vals[id] = el.value; });
+        idsCheck.forEach(id => { const el = document.getElementById(id); if (el) data.chks[id] = el.checked; });
+        localStorage.setItem(KEY_UI, JSON.stringify(data));
+      }
+      function restaurarControlesLocal() {
+        try {
+          const raw = localStorage.getItem(KEY_UI); if (!raw) return;
+          const data = JSON.parse(raw);
+          if (data.temaAzulado) document.body.classList.add("tema-azulado");
+          if (data.vals) Object.keys(data.vals).forEach(id => { const el = document.getElementById(id); if (el) el.value = data.vals[id]; });
+          if (data.chks) Object.keys(data.chks).forEach(id => { const el = document.getElementById(id); if (el) el.checked = data.chks[id]; });
+          if (typeof sincronizarUI === "function") sincronizarUI();
+        } catch (e) {}
+      }
+      document.addEventListener("change", guardarControlesLocal);
+      document.addEventListener("input", guardarControlesLocal);
+      window.addEventListener("load", restaurarControlesLocal);
+    })();
+    
+    
+    
+    
+        (function crearSistemaEtiquetaSuperiorMaster() {
+      const refChk = document.getElementById("chkMostrarNoticia");
+      if (!refChk) return;
+      const box = document.createElement("div");
+      box.style.cssText = "background:rgba(15,23,42,0.75);border:1px solid var(--border);padding:8px;border-radius:8px;margin-bottom:8px;";
+      box.innerHTML = `<div class="switch-row" style="margin-bottom:6px;border:none;padding:0;background:none;"><span>Etiqueta Superior (Categoría)</span><label class="toggle-switch"><input type="checkbox" id="chkMostrarTituloSup" checked><span class="slider"></span></label></div><select id="selEtiquetaSup" style="width:100%;margin-bottom:6px;"><option value="NOTICIAS">NOTICIAS</option><option value="VIDEOS MUSICALES">VIDEOS MUSICALES</option><option value="PELÍCULAS">PELÍCULAS</option><option value="NOVELAS">NOVELAS</option><option value="PROGRAMAS">PROGRAMAS</option><option value="ALTERNATIVO">ALTERNATIVO</option><option value="ENTRETENIMIENTO">ENTRETENIMIENTO</option><option value="DIBUJOS ANIMADOS">DIBUJOS ANIMADOS</option><option value="CHISTES">CHISTES</option><option value="NOTICIAS MATUTINA">NOTICIAS MATUTINA</option><option value="NOTICIAS MERIDIANA">NOTICIAS MERIDIANA</option><option value="EXTRA">EXTRA</option><option value="ÚLTIMA HORA">ÚLTIMA HORA</option><option value="NOTICIAS EN VIVO">NOTICIAS EN VIVO</option><option value="TODOS A LA CALLE">TODOS A LA CALLE</option></select><input type="text" id="inpEtiquetaSupCustom" placeholder="O escribe otro nombre aquí..." style="width:100%;">`;
+      refChk.closest(".switch-row").after(box);
+      const chk = document.getElementById("chkMostrarTituloSup"), sel = document.getElementById("selEtiquetaSup"), inp = document.getElementById("inpEtiquetaSupCustom");
+      try {
+        const mem = JSON.parse(localStorage.getItem("MATRIZ_ETIQ_SUP_V2") || "{}");
+        if (mem.activo !== undefined) chk.checked = mem.activo;
+        if (mem.sel) sel.value = mem.sel;
+        if (mem.custom !== undefined) inp.value = mem.custom;
+      } catch (e) {}
+      function enviarEtiquetaSup() {
+        const textoFinal = inp.value.trim() !== "" ? inp.value.trim() : sel.value;
+        localStorage.setItem("MATRIZ_ETIQ_SUP_V2", JSON.stringify({ activo: chk.checked, sel: sel.value, custom: inp.value }));
+        enviarPeticion({ accion: "actualizarConfig", valores: { mostrarTituloSuperior: chk.checked.toString(), textoTituloSuperior: textoFinal } });
+      }
+      chk.addEventListener("change", enviarEtiquetaSup);
+      sel.addEventListener("change", () => { inp.value = ""; enviarEtiquetaSup(); });
+      inp.addEventListener("change", enviarEtiquetaSup);
+    })();
+
+
+  </script>
+</body>
+</html>
+     
+
+
+
